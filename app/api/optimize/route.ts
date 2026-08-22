@@ -96,14 +96,17 @@ export async function POST(req: NextRequest) {
           for (const strategyId of resolvedStrategyIds) {
             const strategy = getStrategy(strategyId);
             if (!strategy) continue;
-            await send({ type: "log", message: `${asset.symbol}: optimizing ${strategy.name}…` });
+            await send({
+              type: "log",
+              message: `${asset.symbol}: optimizing ${strategy.name} (primary split + walk-forward folds)…`,
+            });
 
-            const result = optimizeStrategy(asset, strategy, split, resolvedCapital, resolvedFee);
+            const result = optimizeStrategy(asset, strategy, candles, resolvedCapital, resolvedFee);
             if (result) {
               results.push(result);
               await send({
                 type: "log",
-                message: `${asset.symbol}: ${strategy.name} → test return ${result.test.totalReturnPct.toFixed(1)}%, Sharpe ${result.test.sharpeRatio.toFixed(2)}`,
+                message: `${asset.symbol}: ${strategy.name} → ${result.folds.length} folds, mean test return ${result.fullStats.mean.toFixed(1)}% (median ${result.fullStats.median.toFixed(1)}%)`,
               });
             } else {
               await send({

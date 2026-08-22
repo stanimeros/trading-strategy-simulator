@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
+import type { Stats } from "@/lib/backtest/stats";
 import { StrategyParamSchema } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +43,9 @@ interface FlatRow extends OptimizeResult {
   assetName: string;
 }
 
-const STORAGE_KEY = "optimize:lastResult";
+// Bump the version suffix whenever OptimizeResult's shape changes, so a stale cached
+// result from an older schema is ignored instead of crashing the page on load.
+const STORAGE_KEY = "optimize:lastResult:v2";
 
 function formatParams(params: Record<string, number>): string {
   const entries = Object.entries(params);
@@ -59,6 +62,20 @@ function formatRelativeTime(ms: number): string {
   return new Date(ms).toLocaleString();
 }
 
+function StatsCell({ stats, digits = 1 }: { stats: Stats; digits?: number }) {
+  if (stats.count === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <div className="whitespace-nowrap">
+      <span className={stats.mean >= 0 ? "text-green-500" : "text-red-500"}>
+        μ {stats.mean.toFixed(digits)}%
+      </span>
+      <div className="text-muted-foreground text-[11px]">
+        med {stats.median.toFixed(digits)}% · [{stats.min.toFixed(digits)}%, {stats.max.toFixed(digits)}%] · n={stats.count}
+      </div>
+    </div>
+  );
+}
+
 // Restores the last completed run from this browser so a page refresh doesn't force
 // re-running the whole optimization (results are cheap to recompute server-side, but
 // there's no reason to make you wait again just because you reloaded the tab).
@@ -66,7 +83,12 @@ function loadStoredResult(): { matrix: AssetMatrixRow[]; savedAt: number } | nul
   if (typeof window === "undefined") return null;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? (JSON.parse(saved) as { matrix: AssetMatrixRow[]; savedAt: number }) : null;
+    if (!saved) return null;
+    const parsed = JSON.parse(saved) as { matrix: AssetMatrixRow[]; savedAt: number };
+    const looksValid = parsed.matrix.every((asset) =>
+      asset.results.every((r) => typeof r.sharpeStats?.mean === "number")
+    );
+    return looksValid ? parsed : null;
   } catch {
     return null;
   }
@@ -74,8 +96,12 @@ function loadStoredResult(): { matrix: AssetMatrixRow[]; savedAt: number } | nul
 
 export default function OptimizePage() {
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
-  const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(() => loadStoredResult()?.matrix ?? null);
-  const [savedAt, setSavedAt] = useState<number | null>(() => loadStoredResult()?.savedAt ?? null);
+  // Must start null on both server and client — the very first client render happens
+  // during hydration and has to match the server's HTML exactly. localStorage is only
+  // readable client-side, so populating it here directly (even via a lazy initializer)
+  // would make that first render diverge from the server and trigger a hydration error.
+  const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(null);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
@@ -85,6 +111,16 @@ export default function OptimizePage() {
     fetch("/api/assets")
       .then((r) => r.json())
       .then((data) => setStrategies(data.strategies ?? []));
+  }, []);
+
+  // Populated after mount (post-hydration), not during initial render — see note above.
+  useEffect(() => {
+    const stored = loadStoredResult();
+    if (!stored) return;
+    Promise.resolve().then(() => {
+      setMatrix(stored.matrix);
+      setSavedAt(stored.savedAt);
+    });
   }, []);
 
   useEffect(() => {
@@ -161,27 +197,31 @@ export default function OptimizePage() {
       assetName: asset.assetName,
     }))
   );
-  const sortedRows = [...flatRows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
+  const sortedRows = [...flatRows].sort((a, b) => b.sharpeStats.mean - a.sharpeStats.mean);
   const best = sortedRows[0];
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
+      <div className="max-w-[1600px] mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold">Step 2 — Optimize</h1>
             <Badge variant="secondary">2 of 3</Badge>
           </div>
-          <p className="text-sm text-muted-foreground max-w-3xl">
+          <p className="text-sm text-muted-foreground">
             For every coin and every strategy: grid-searches parameters on 2020-2023 (train) for
             broad coverage, then refines the best candidates with Variable Neighborhood Search —
-            annealed local search that widens how many parameters it perturbs at once whenever
-            it gets stuck, to escape local optima a single technique would settle for. Every
-            candidate this produces is then re-evaluated on 2024 (validation) and whichever one
+            annealed local search that widens how many parameters it perturbs at once whenever it
+            gets stuck, to escape local optima a single technique would settle for. Every
+            candidate this produces is re-evaluated on 2024 (validation) and whichever one
             generalizes best there wins — not just whatever won on train, that&apos;s how
-            overfitting sneaks in — then reports performance on 2025 onward (test), data the
-            search never touched. A strategy that looks great on train but falls apart on test is
-            overfit; the test column is the only number that matters.
+            overfitting sneaks in. That whole search then repeats independently on 3 earlier
+            walk-forward folds (each shifted back one calendar year, same train/validation/test
+            shape) — so instead of one test-period number, every stat below pools results across
+            all folds: <strong>full</strong> and <strong>Sharpe</strong> pool one data point per
+            fold (so ~4 folds), <strong>week/2wk/month</strong> pool every chunk from every fold
+            (hundreds of data points) — giving mean, median, min, and max instead of a single
+            number that could just be one lucky (or unlucky) fold.
           </p>
           <div className="flex gap-3 pt-1">
             <Link href="/data" className="text-xs text-primary underline underline-offset-2">
@@ -206,13 +246,30 @@ export default function OptimizePage() {
         </Card>
 
         <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">What&apos;s a Sharpe ratio?</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground">
+              It&apos;s return adjusted for how bumpy the ride was to get it — a strategy that makes
+              5% smoothly has a higher Sharpe than one that makes 5% by swinging wildly up and
+              down. Above 1 is generally considered good, above 2 very good, negative means it
+              lost money on a risk-adjusted basis. For casual use, the return stats (full,
+              week/2wk/month) probably matter more day-to-day — Sharpe is most useful for
+              comparing two strategies that have similar returns but very different volatility.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
           <CardContent className="flex flex-wrap items-center gap-3">
             <Button onClick={runOptimization} disabled={loading}>
               {loading ? "Optimizing…" : "Run optimization across all coins & strategies"}
             </Button>
             <p className="text-xs text-muted-foreground">
               Auto-downloads any coin that isn&apos;t cached yet (~20-30s per coin); cached on
-              disk after that, so later runs are near-instant.
+              disk after that. Runs the primary split plus 3 walk-forward folds per
+              coin/strategy, so a full matrix can take a few minutes.
             </p>
           </CardContent>
           {error && (
@@ -243,13 +300,11 @@ export default function OptimizePage() {
         {matrix && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">
-                {sortedRows.length} coin/strategy results
-              </CardTitle>
+              <CardTitle className="text-sm">{sortedRows.length} coin/strategy results</CardTitle>
               <CardDescription>
-                Every coin and strategy in one table, sorted by test-period Sharpe ratio — the
-                unbiased, out-of-sample score. Train = before 2024, Validation = 2024, Test = 2025
-                onward.
+                Every coin and strategy in one table, sorted by mean Sharpe across folds — the
+                unbiased, out-of-sample score. μ = mean, med = median, [min, max], n = sample
+                size.
                 {savedAt && (
                   <span className="block pt-1 text-muted-foreground">
                     Results from {formatRelativeTime(savedAt)} — saved in this browser, survives a
@@ -264,21 +319,20 @@ export default function OptimizePage() {
                   <TableRow>
                     <TableHead>Coin</TableHead>
                     <TableHead>Strategy</TableHead>
-                    <TableHead>Train return</TableHead>
-                    <TableHead>Val return</TableHead>
-                    <TableHead>Test return (full)</TableHead>
-                    <TableHead>Avg/week</TableHead>
-                    <TableHead>Avg/2wk</TableHead>
-                    <TableHead>Avg/month</TableHead>
-                    <TableHead>Test Sharpe</TableHead>
-                    <TableHead>Test trades</TableHead>
-                    <TableHead>Best params</TableHead>
+                    <TableHead>Train (primary)</TableHead>
+                    <TableHead>Val (primary)</TableHead>
+                    <TableHead>Full return (across folds)</TableHead>
+                    <TableHead>Sharpe (across folds)</TableHead>
+                    <TableHead>Avg/week (pooled)</TableHead>
+                    <TableHead>Avg/2wk (pooled)</TableHead>
+                    <TableHead>Avg/month (pooled)</TableHead>
+                    <TableHead>Best params (primary)</TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {sortedRows.map((r) => {
-                    const overfit = r.train.totalReturnPct > 20 && r.test.totalReturnPct < 0;
+                    const overfit = r.train.totalReturnPct > 20 && r.fullStats.mean < 0;
                     return (
                       <TableRow
                         key={`${r.assetId}-${r.strategyId}`}
@@ -322,39 +376,21 @@ export default function OptimizePage() {
                         >
                           {r.validation.totalReturnPct.toFixed(1)}%
                         </TableCell>
-                        <TableCell
-                          className={
-                            r.test.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                          }
-                        >
-                          {r.test.totalReturnPct.toFixed(1)}%
+                        <TableCell>
+                          <StatsCell stats={r.fullStats} />
                         </TableCell>
-                        <TableCell
-                          className={
-                            r.testWeekly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                          }
-                        >
-                          {r.testWeekly.avgReturnPct.toFixed(2)}%
-                          <span className="text-muted-foreground"> ({r.testWeekly.periods})</span>
+                        <TableCell>
+                          <StatsCell stats={r.sharpeStats} digits={2} />
                         </TableCell>
-                        <TableCell
-                          className={
-                            r.testBiweekly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                          }
-                        >
-                          {r.testBiweekly.avgReturnPct.toFixed(2)}%
-                          <span className="text-muted-foreground"> ({r.testBiweekly.periods})</span>
+                        <TableCell>
+                          <StatsCell stats={r.weeklyStats} digits={2} />
                         </TableCell>
-                        <TableCell
-                          className={
-                            r.testMonthly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                          }
-                        >
-                          {r.testMonthly.avgReturnPct.toFixed(2)}%
-                          <span className="text-muted-foreground"> ({r.testMonthly.periods})</span>
+                        <TableCell>
+                          <StatsCell stats={r.biweeklyStats} digits={2} />
                         </TableCell>
-                        <TableCell>{r.test.sharpeRatio.toFixed(2)}</TableCell>
-                        <TableCell>{r.test.numTrades}</TableCell>
+                        <TableCell>
+                          <StatsCell stats={r.monthlyStats} digits={2} />
+                        </TableCell>
                         <TableCell className="font-mono text-xs whitespace-nowrap">
                           {formatParams(r.bestParams)}
                         </TableCell>

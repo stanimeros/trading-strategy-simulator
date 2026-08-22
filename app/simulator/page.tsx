@@ -222,14 +222,14 @@ function SimulatorInner() {
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-[1600px] mx-auto space-y-6">
         <header className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-semibold">Simulator</h1>
               <Badge variant="secondary">3 of 3</Badge>
             </div>
-            <p className="text-sm text-muted-foreground max-w-2xl">
+            <p className="text-sm text-muted-foreground max-w-3xl">
               Apply a strategy and try it on random windows within the 2025+ test period — data
               never used while picking parameters — to see the actual equity curve and trade log.
             </p>

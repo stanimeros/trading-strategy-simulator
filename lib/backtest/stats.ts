@@ -1,0 +1,16 @@
+export interface Stats {
+  mean: number;
+  median: number;
+  min: number;
+  max: number;
+  count: number;
+}
+
+export function computeStats(values: number[]): Stats {
+  if (values.length === 0) return { mean: 0, median: 0, min: 0, max: 0, count: 0 };
+  const sorted = [...values].sort((a, b) => a - b);
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  return { mean, median, min: sorted[0], max: sorted[sorted.length - 1], count: values.length };
+}

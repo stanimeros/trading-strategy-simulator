@@ -68,7 +68,7 @@ export default function DataPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="max-w-[1200px] mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold">Step 1 — Download Data</h1>
