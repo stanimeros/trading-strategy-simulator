@@ -1,20 +1,15 @@
 "use client";
 
-import { Transaction } from "@/lib/types";
-
-interface Point {
-  date: string;
-  equity: number;
-}
+import { Candle, Transaction } from "@/lib/types";
 
 export default function EquityChart({
-  points,
+  candles,
   transactions = [],
 }: {
-  points: Point[];
+  candles: Candle[];
   transactions?: Transaction[];
 }) {
-  if (points.length < 2) {
+  if (candles.length < 2) {
     return <div className="text-sm text-muted-foreground">Not enough data to chart.</div>;
   }
 
@@ -26,41 +21,42 @@ export default function EquityChart({
   const showLabels = transactions.length <= 8;
   const topPadding = showLabels ? 36 : 12;
 
-  const values = points.map((p) => p.equity);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const prices = candles.map((c) => c.close);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
   const range = max - min || 1;
 
-  const dateToX = new Map(
-    points.map((p, i) => [p.date, padding + (i / (points.length - 1)) * (width - padding * 2)])
-  );
-  const yFor = (equity: number) =>
-    height - padding - ((equity - min) / (range || 1)) * (height - padding - topPadding);
+  const xFor = (i: number) => padding + (i / (candles.length - 1)) * (width - padding * 2);
+  const yFor = (price: number) =>
+    height - padding - ((price - min) / range) * (height - padding - topPadding);
 
-  const coords = points.map((p, i) => {
-    const x = padding + (i / (points.length - 1)) * (width - padding * 2);
-    return `${x.toFixed(1)},${yFor(p.equity).toFixed(1)}`;
-  });
+  const coords = prices.map((price, i) => `${xFor(i).toFixed(1)},${yFor(price).toFixed(1)}`);
 
-  const startedUp = points[points.length - 1].equity >= points[0].equity;
+  const dateToIndex = new Map(candles.map((c, i) => [c.date, i]));
 
   const markers = transactions
     .map((t) => {
-      const x = dateToX.get(t.date);
-      const point = points.find((p) => p.date === t.date);
-      if (x === undefined || !point) return null;
-      return { ...t, x, y: yFor(point.equity) };
+      const i = dateToIndex.get(t.date);
+      if (i === undefined) return null;
+      return { ...t, x: xFor(i), y: yFor(t.price) };
     })
     .filter((m): m is NonNullable<typeof m> => m !== null);
 
+  // A buy immediately followed by a sell (short hold) puts two labels almost on top of
+  // each other — text becomes unreadable overlap. Drop inline labels for any marker whose
+  // neighbor is too close on screen; the dot + dashed line + hover tooltip still work.
+  const labelWidthPx = 46;
+  const crowded = markers.map((m, i) => {
+    const prev = markers[i - 1];
+    const next = markers[i + 1];
+    const tooCloseToPrev = prev !== undefined && m.x - prev.x < labelWidthPx;
+    const tooCloseToNext = next !== undefined && next.x - m.x < labelWidthPx;
+    return tooCloseToPrev || tooCloseToNext;
+  });
+
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-60">
-      <polyline
-        points={coords.join(" ")}
-        fill="none"
-        stroke={startedUp ? "#16a34a" : "#dc2626"}
-        strokeWidth={2}
-      />
+      <polyline points={coords.join(" ")} fill="none" stroke="currentColor" className="text-foreground" strokeWidth={1.5} />
       <line
         x1={padding}
         y1={height - padding}
@@ -94,7 +90,7 @@ export default function EquityChart({
             stroke="var(--color-background, #000)"
             strokeWidth={1.5}
           />
-          {showLabels && (
+          {showLabels && !crowded[i] && (
             <>
               <text
                 x={m.x}

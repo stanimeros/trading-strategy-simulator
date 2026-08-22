@@ -421,9 +421,9 @@ function SimulatorInner() {
             sharpeRatio={result.sharpeRatio}
             winRate={result.winRate}
             numTrades={result.numTrades}
-            equityCurve={result.equityCurve}
             transactions={result.transactions}
             trades={result.trades}
+            candles={result.candles}
           />
         )}
       </div>

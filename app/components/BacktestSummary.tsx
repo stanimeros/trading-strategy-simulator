@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Trade, Transaction } from "@/lib/types";
+import { Candle, Trade, Transaction } from "@/lib/types";
 
 interface BacktestSummaryProps {
   finalBalance: number;
@@ -20,9 +20,9 @@ interface BacktestSummaryProps {
   sharpeRatio: number;
   winRate: number;
   numTrades: number;
-  equityCurve: { date: string; equity: number }[];
   transactions: Transaction[];
   trades: Trade[];
+  candles: Candle[];
 }
 
 export default function BacktestSummary({
@@ -32,9 +32,9 @@ export default function BacktestSummary({
   sharpeRatio,
   winRate,
   numTrades,
-  equityCurve,
   transactions,
   trades,
+  candles,
 }: BacktestSummaryProps) {
   return (
     <div className="space-y-6">
@@ -53,13 +53,14 @@ export default function BacktestSummary({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Equity curve</CardTitle>
+          <CardTitle className="text-sm">Price chart</CardTitle>
           <CardDescription>
-            Green markers = bought, red markers = sold. Hover a marker for the exact date.
+            The asset&apos;s price across the whole period. Green markers = bought, red markers =
+            sold. Hover a marker for the exact date.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <EquityChart points={equityCurve} transactions={transactions} />
+          <EquityChart candles={candles} transactions={transactions} />
         </CardContent>
       </Card>
 
