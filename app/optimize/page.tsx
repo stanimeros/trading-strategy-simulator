@@ -102,13 +102,15 @@ export default function OptimizePage() {
             <Badge variant="secondary">2 of 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground max-w-3xl">
-            For every coin and every strategy: grid-searches parameters on 2020-2023 (train),
-            refines the best candidates with simulated annealing for much finer resolution, then
-            picks whichever candidate generalizes best on 2024 (validation) — not just whatever
-            won on train, that&apos;s how overfitting sneaks in — then reports performance on
-            2025 onward (test), data the search never touched. A strategy that looks great on
-            train but falls apart on test is overfit; the test column is the only number that
-            matters.
+            For every coin and every strategy: grid-searches parameters on 2020-2023 (train) for
+            broad coverage, then refines the best candidates with Variable Neighborhood Search —
+            annealed local search that widens how many parameters it perturbs at once whenever
+            it gets stuck, to escape local optima a single technique would settle for. Every
+            candidate this produces is then re-evaluated on 2024 (validation) and whichever one
+            generalizes best there wins — not just whatever won on train, that&apos;s how
+            overfitting sneaks in — then reports performance on 2025 onward (test), data the
+            search never touched. A strategy that looks great on train but falls apart on test is
+            overfit; the test column is the only number that matters.
           </p>
           <div className="flex gap-3 pt-1">
             <Link href="/data" className="text-xs text-primary underline underline-offset-2">

@@ -65,7 +65,7 @@ function SimulatorInner() {
   const [initialCapital, setInitialCapital] = useState(1000);
   const [feePresetId, setFeePresetId] = useState("binance");
 
-  const testPeriod = useMemo(fullTestPeriod, []);
+  const testPeriod = useMemo(() => fullTestPeriod(), []);
   const [startInput, setStartInput] = useState(() => toDatetimeLocal(testPeriod.startTime));
   const [endInput, setEndInput] = useState(() => toDatetimeLocal(testPeriod.endTime));
   const [randomAmount, setRandomAmount] = useState(30);

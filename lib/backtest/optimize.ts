@@ -2,7 +2,7 @@ import { AssetDefinition, Candle, StrategyDefinition } from "@/lib/types";
 import { runBacktest } from "@/lib/backtest/engine";
 import { CandleSplit } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
-import { simulatedAnnealing } from "@/lib/backtest/anneal";
+import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
 
 export interface SplitPerformance {
   totalReturnPct: number;
@@ -60,9 +60,9 @@ function trainScore(result: { numTrades: number; sharpeRatio: number }): number 
 }
 
 // Grid-searches a strategy's parameters on TRAIN for broad coverage, then refines around
-// the best few finds with simulated annealing (a general local-search metaheuristic that
-// can escape local optima, unlike plain hill climbing) for much finer resolution than a
-// bigger grid would afford. Every candidate this produces is then re-evaluated on
+// the best few finds with Variable Neighborhood Search (grow the perturbation size to
+// escape a local optimum, anneal locally to refine within it) for far finer resolution
+// than a bigger grid would afford. Every candidate this produces is then re-evaluated on
 // VALIDATION (data the search never saw) and whichever one generalizes best there wins —
 // not just whichever scored highest on train — since that's what keeps the pick from
 // being a train-set fluke. TEST is only ever touched once, at the very end, for an honest
@@ -87,7 +87,7 @@ export function optimizeStrategy(
   const topCandidates = trainScored.slice(0, Math.min(5, trainScored.length));
 
   if (strategy.paramSchema.length > 0 && topCandidates.length > 0) {
-    const refinedParams = simulatedAnnealing(
+    const refinedParams = variableNeighborhoodSearch(
       strategy.paramSchema,
       (params) => trainScore(backtestOn(asset, strategy, train, params, initialCapital, feePct)),
       topCandidates.slice(0, 3).map((c) => c.params)
