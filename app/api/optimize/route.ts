@@ -1,14 +1,23 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { ASSETS, getAsset } from "@/lib/data/assets";
 import { getHistoricalCandles, peekFullHistoryCache } from "@/lib/data/market";
 import { STRATEGIES, getStrategy } from "@/lib/strategies";
 import { optimizeStrategy, OptimizeResult } from "@/lib/backtest/optimize";
 import { splitCandles } from "@/lib/backtest/split";
 import { fullHistoryWindow } from "@/lib/time";
+import { readOptimizeCache, writeOptimizeCache, OptimizeMatrixEntry } from "@/lib/data/optimizeCache";
 
 // Route handlers can otherwise get statically optimized/cached; this response is a live
 // stream and must never be.
 export const dynamic = "force-dynamic";
+
+// Serves the last completed run straight from disk — same data for every browser/machine
+// hitting this server, and survives a restart, unlike the old per-browser localStorage copy.
+export async function GET() {
+  const cached = readOptimizeCache();
+  if (!cached) return NextResponse.json({ cached: false });
+  return NextResponse.json({ cached: true, ...cached });
+}
 
 // Grid search + VNS refinement is CPU-bound with no `await` in between, so without an
 // explicit yield here Node never gets a turn to actually flush queued chunks to the
@@ -46,13 +55,7 @@ export async function POST(req: NextRequest) {
       };
 
       try {
-        const matrix: {
-          assetId: string;
-          assetSymbol: string;
-          assetName: string;
-          splitRanges: unknown;
-          results: OptimizeResult[];
-        }[] = [];
+        const matrix: OptimizeMatrixEntry[] = [];
 
         for (const assetId of resolvedAssetIds) {
           const asset = getAsset(assetId);
@@ -128,6 +131,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        writeOptimizeCache(matrix, Date.now());
         await send({ type: "done", matrix });
       } catch (err) {
         await send({

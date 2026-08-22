@@ -36,10 +36,6 @@ interface FlatRow extends OptimizeResult {
   assetName: string;
 }
 
-// Bump the version suffix whenever OptimizeResult's shape changes, so a stale cached
-// result from an older schema is ignored instead of crashing the page on load.
-const STORAGE_KEY = "optimize:lastResult:v5";
-
 function formatParams(params: Record<string, number>): string {
   const entries = Object.entries(params);
   if (entries.length === 0) return "—";
@@ -110,20 +106,22 @@ function StatsRow({ label, stats, digits = 1 }: { label: string; stats: Stats; d
   );
 }
 
-// Restores the last completed run from this browser so a page refresh doesn't force
-// re-running the whole optimization (results are cheap to recompute server-side, but
-// there's no reason to make you wait again just because you reloaded the tab).
-function loadStoredRows(): { rows: FlatRow[]; savedAt: number } | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return null;
-    const parsed = JSON.parse(saved) as { rows: FlatRow[]; savedAt: number };
-    const looksValid = parsed.rows.every((r) => typeof r.test?.sharpeRatio === "number");
-    return looksValid ? parsed : null;
-  } catch {
-    return null;
-  }
+interface OptimizeMatrixEntry {
+  assetId: string;
+  assetSymbol: string;
+  assetName: string;
+  results: OptimizeResult[];
+}
+
+function flattenMatrix(matrix: OptimizeMatrixEntry[]): FlatRow[] {
+  return matrix.flatMap((entry) =>
+    entry.results.map((result) => ({
+      ...result,
+      assetId: entry.assetId,
+      assetSymbol: entry.assetSymbol,
+      assetName: entry.assetName,
+    }))
+  );
 }
 
 export default function OptimizePage() {
@@ -145,14 +143,16 @@ export default function OptimizePage() {
       .then((data) => setStrategies(data.strategies ?? []));
   }, []);
 
-  // Populated after mount (post-hydration), not during initial render — see note above.
+  // The last completed run lives on the server (same data behind it as the candle cache),
+  // not per-browser — so anyone hitting this app sees the same results without waiting.
   useEffect(() => {
-    const stored = loadStoredRows();
-    if (!stored) return;
-    Promise.resolve().then(() => {
-      setRows(stored.rows);
-      setSavedAt(stored.savedAt);
-    });
+    fetch("/api/optimize")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.cached) return;
+        setRows(flattenMatrix(data.matrix ?? []));
+        setSavedAt(data.savedAt ?? null);
+      });
   }, []);
 
   async function runOptimization() {
@@ -172,7 +172,6 @@ export default function OptimizePage() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let finalRows: FlatRow[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
@@ -193,19 +192,10 @@ export default function OptimizePage() {
               assetSymbol: event.assetSymbol,
               assetName: event.assetName,
             };
-            setRows((r) => {
-              finalRows = [...r, row];
-              return finalRows;
-            });
+            setRows((r) => [...r, row]);
           } else if (event.type === "done") {
             setStatus(null);
-            const now = Date.now();
-            setSavedAt(now);
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: finalRows, savedAt: now }));
-            } catch {
-              // storage full or unavailable — results still show for this session
-            }
+            setSavedAt(Date.now());
           } else if (event.type === "error") {
             throw new Error(event.message);
           }
@@ -297,7 +287,7 @@ export default function OptimizePage() {
             </Button>
             <p className="text-xs text-muted-foreground">
               Downloads any coin data that&apos;s missing (~20-30s each), then runs quickly —
-              results are saved in this browser, so you only wait once.
+              results are saved on the server, so nobody has to wait twice.
             </p>
           </CardContent>
           {error && (
@@ -321,8 +311,8 @@ export default function OptimizePage() {
                 parameters.
                 {savedAt && !loading && (
                   <span className="block pt-1 text-muted-foreground">
-                    Results from {formatRelativeTime(savedAt)} — saved in this browser, survives a
-                    refresh.
+                    Results from {formatRelativeTime(savedAt)} — saved on the server, same for
+                    everyone until the next run.
                   </span>
                 )}
               </CardDescription>
