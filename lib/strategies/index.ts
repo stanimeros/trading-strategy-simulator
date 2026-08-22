@@ -3,12 +3,20 @@ import { smaCrossoverStrategy } from "@/lib/strategies/smaCrossover";
 import { rsiMeanReversionStrategy } from "@/lib/strategies/rsiMeanReversion";
 import { momentumBreakoutStrategy } from "@/lib/strategies/momentumBreakout";
 import { intradayMomentumStrategy } from "@/lib/strategies/intradayMomentum";
+import { bollingerMeanReversionStrategy } from "@/lib/strategies/bollingerMeanReversion";
+import { vwapReversionStrategy } from "@/lib/strategies/vwapReversion";
+import { obvTrendStrategy } from "@/lib/strategies/obvTrend";
+import { volatilitySqueezeBreakoutStrategy } from "@/lib/strategies/volatilitySqueezeBreakout";
 
 export const STRATEGIES: StrategyDefinition[] = [
   intradayMomentumStrategy,
   smaCrossoverStrategy,
   rsiMeanReversionStrategy,
   momentumBreakoutStrategy,
+  bollingerMeanReversionStrategy,
+  vwapReversionStrategy,
+  obvTrendStrategy,
+  volatilitySqueezeBreakoutStrategy,
 ];
 
 export function getStrategy(id: string): StrategyDefinition | undefined {

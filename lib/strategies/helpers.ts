@@ -34,3 +34,29 @@ export function lowestClose(candles: Candle[], period: number, index: number): n
   for (let i = index - period + 1; i <= index; i++) min = Math.min(min, candles[i].close);
   return min;
 }
+
+export function stddev(candles: Candle[], period: number, index: number): number | null {
+  const mean = sma(candles, period, index);
+  if (mean === null) return null;
+  let sumSq = 0;
+  for (let i = index - period + 1; i <= index; i++) sumSq += (candles[i].close - mean) ** 2;
+  return Math.sqrt(sumSq / period);
+}
+
+export function vwap(candles: Candle[], period: number, index: number): number | null {
+  if (index + 1 < period) return null;
+  let pv = 0;
+  let vol = 0;
+  for (let i = index - period + 1; i <= index; i++) {
+    pv += candles[i].close * candles[i].volume;
+    vol += candles[i].volume;
+  }
+  return vol === 0 ? null : pv / vol;
+}
+
+export function smaOf(values: number[], period: number, index: number): number | null {
+  if (index + 1 < period) return null;
+  let sum = 0;
+  for (let i = index - period + 1; i <= index; i++) sum += values[i];
+  return sum / period;
+}
