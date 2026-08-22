@@ -1,36 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { AUTH_COOKIE_NAME, computeAuthToken } from "@/lib/auth";
 
-// Gates the entire app behind HTTP Basic Auth. Free alternative to Vercel's native
+// Gates the entire app behind a password, checked via a login page (app/login) rather
+// than the browser's native Basic Auth prompt. Free alternative to Vercel's native
 // Password Protection (a Pro-plan feature) — works on any plan since it's just app code.
-// Credentials come from env vars so the password isn't hardcoded in source.
-const REALM = "ai-trading";
-
 function isAuthorized(request: NextRequest): boolean {
-  const expectedUser = process.env.SITE_USERNAME || "admin";
   const expectedPass = process.env.SITE_PASSWORD;
   if (!expectedPass) return true; // no password configured — don't lock everyone out
 
-  const header = request.headers.get("authorization");
-  if (!header?.startsWith("Basic ")) return false;
-
-  const decoded = atob(header.slice("Basic ".length));
-  const separatorIndex = decoded.indexOf(":");
-  if (separatorIndex === -1) return false;
-
-  const user = decoded.slice(0, separatorIndex);
-  const pass = decoded.slice(separatorIndex + 1);
-  return user === expectedUser && pass === expectedPass;
+  const cookie = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  return cookie === computeAuthToken(expectedPass);
 }
 
 export function proxy(request: NextRequest) {
   if (isAuthorized(request)) return NextResponse.next();
 
-  return new NextResponse("Authentication required.", {
-    status: 401,
-    headers: { "WWW-Authenticate": `Basic realm="${REALM}"` },
-  });
+  const loginUrl = new URL("/login", request.url);
+  loginUrl.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|api/login).*)"],
 };
