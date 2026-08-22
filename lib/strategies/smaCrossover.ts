@@ -1,9 +1,11 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
 import { sma } from "@/lib/strategies/helpers";
+import { capHoldingPeriod } from "@/lib/strategies/maxHold";
 
 function generateSignals(candles: Candle[], params: Record<string, number>): Signal[] {
-  const shortPeriod = Math.max(1, Math.round(params.shortPeriod ?? 5));
-  const longPeriod = Math.max(shortPeriod + 1, Math.round(params.longPeriod ?? 20));
+  const shortPeriod = Math.max(1, Math.round(params.shortPeriod ?? 3));
+  const longPeriod = Math.max(shortPeriod + 1, Math.round(params.longPeriod ?? 12));
+  const maxHoldHours = Math.max(1, Math.round(params.maxHoldHours ?? 24));
 
   const signals: Signal[] = [];
   let inPosition = false;
@@ -32,17 +34,18 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
     prevLong = longMa;
   }
 
-  return signals;
+  return capHoldingPeriod(candles, signals, maxHoldHours);
 }
 
 export const smaCrossoverStrategy: StrategyDefinition = {
   id: "sma-crossover",
   name: "SMA Crossover",
   description:
-    "Buys when the short moving average crosses above the long one, sells on the opposite cross.",
+    "Buys when the short moving average crosses above the long one, sells on the opposite cross or after the max hold time — whichever comes first.",
   paramSchema: [
-    { key: "shortPeriod", label: "Short MA period (days)", min: 2, max: 20, step: 1, default: 5 },
-    { key: "longPeriod", label: "Long MA period (days)", min: 5, max: 60, step: 1, default: 20 },
+    { key: "shortPeriod", label: "Short MA period (hours)", min: 1, max: 24, step: 1, default: 3 },
+    { key: "longPeriod", label: "Long MA period (hours)", min: 2, max: 48, step: 1, default: 12 },
+    { key: "maxHoldHours", label: "Max hold time (hours)", min: 1, max: 48, step: 1, default: 24 },
   ],
   generateSignals,
 };

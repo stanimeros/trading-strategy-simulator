@@ -67,39 +67,3 @@ export interface BacktestResult {
   equityCurve: { date: string; equity: number }[];
   candles: Candle[];
 }
-
-export interface MetricSummary {
-  avg: number;
-  median: number;
-  min: number;
-  max: number;
-}
-
-export interface MonteCarloRun {
-  startTime: number;
-  endTime: number;
-  totalReturnPct: number;
-  maxDrawdownPct: number;
-  sharpeRatio: number;
-  winRate: number;
-  numTrades: number;
-  finalBalance: number;
-  trades: Trade[];
-  transactions: Transaction[];
-  equityCurve: { date: string; equity: number }[];
-}
-
-export interface MonteCarloResult {
-  asset: AssetDefinition;
-  strategyId: string;
-  strategyName: string;
-  params: Record<string, number>;
-  runs: MonteCarloRun[];
-  summary: {
-    totalReturnPct: MetricSummary;
-    maxDrawdownPct: MetricSummary;
-    sharpeRatio: MetricSummary;
-    winRate: MetricSummary;
-    finalBalance: MetricSummary;
-  };
-}

@@ -1,6 +1,6 @@
 # Trading Strategy Simulator
 
-A paper-trading sandbox for testing trading strategies against real hourly historical prices — no real money involved. Pick an asset (gold, BTC, ETH, or meme coins like DOGE/SHIB), pick a strategy, tune its parameters, and Monte Carlo test it: run it over many random windows from the trailing 90 days and see the distribution of outcomes, not just one lucky (or unlucky) run.
+A paper-trading sandbox for testing trading strategies against real hourly historical prices — no real money involved. Pick an asset (gold, BTC, ETH, or meme coins like DOGE/SHIB), pick a strategy, tune its parameters, and run it candle-by-candle across the last 90 days to see exactly when it would have bought and sold — using only data available at that point in time (no lookahead).
 
 ## Stack
 
@@ -12,36 +12,37 @@ A paper-trading sandbox for testing trading strategies against real hourly histo
 
 ```
 lib/
-  types/           shared types (Candle, Signal, Strategy, BacktestResult, MonteCarloResult, ...)
+  types/           shared types (Candle, Signal, Strategy, BacktestResult, ...)
   time.ts           HOUR_MS/DAY_MS/MAX_RANGE_MS + fullHistoryWindow() (rounds "now" to the hour for stable caching)
   data/
     assets.ts       list of supported assets (id, symbol, Binance pair)
     binance.ts       raw Binance fetchers (klines + ticker), handles pagination for wide ranges
-    market.ts        cached wrapper used by the API routes
+    market.ts        cached wrapper used by the API routes; exposes peekFullHistoryCache() for cache-status checks
   strategies/
     buyHold.ts
+    intradayMomentum.ts   momentum burst entry + stop-loss + max hold time
     smaCrossover.ts
     rsiMeanReversion.ts
     momentumBreakout.ts
-    index.ts         strategy registry
+    maxHold.ts             shared helper: forces a sell once a position is held past maxHoldHours
+    index.ts               strategy registry
   backtest/
     engine.ts         simulates trades from signals, computes P&L/drawdown/Sharpe/win rate
-    stats.ts          mean/median/min/max summary helper for Monte Carlo aggregation
 app/
   api/
-    assets/route.ts          GET  -> list of assets + strategies (with param schemas)
-    history/route.ts         GET  -> historical candles + current price for one asset
-    history/preload/route.ts POST -> pre-fetches & caches the trailing 90-day dataset for one asset
-    backtest/batch/route.ts  POST -> runs the strategy over N random windows, returns per-run results + avg/median/min/max summary
-  dashboard/page.tsx    the UI: pick asset/strategy/params, set window duration + # of runs, run
+    assets/route.ts            GET  -> list of assets + strategies (with param schemas)
+    history/route.ts           GET  -> historical candles + current price for one asset
+    history/preload/route.ts   GET  -> check whether the 90-day dataset is cached (no fetch); POST -> fetch & cache it
+    backtest/route.ts          POST -> runs a strategy over the full cached 90-day history, returns BacktestResult
+  dashboard/page.tsx    the UI: pick asset (top right) + download its history, then pick strategy/params and run
   components/
-    BacktestSummary.tsx  shared stat-cards + equity chart + trade log view (used for both the aggregate view and per-run preview)
+    BacktestSummary.tsx  stat cards + equity chart + trade log view
     EquityChart.tsx
 ```
 
 ## Adding a new strategy
 
-1. Create `lib/strategies/yourStrategy.ts` implementing `StrategyDefinition` from `lib/types` (a `generateSignals(candles, params)` function plus a `paramSchema` describing tunable inputs — the dashboard renders inputs for these automatically).
+1. Create `lib/strategies/yourStrategy.ts` implementing `StrategyDefinition` from `lib/types` (a `generateSignals(candles, params)` function plus a `paramSchema` describing tunable inputs — the dashboard renders inputs for these automatically). Wrap the returned signals with `capHoldingPeriod()` from `lib/strategies/maxHold.ts` if the strategy should respect a max hold time (most should — see the existing strategies for the pattern).
 2. Register it in `lib/strategies/index.ts`.
 
 ## Adding a new asset
@@ -59,15 +60,14 @@ Open [http://localhost:3000](http://localhost:3000) — it redirects to `/dashbo
 
 ## How a run works
 
-1. Pick asset, strategy, params, initial capital, and trading fee.
-2. Pick a window duration (e.g. 7 days) and a number of random windows (e.g. 20).
-3. Hit "Run N random backtests". The server fetches the trailing 90 days of hourly candles for that asset **once** (cached ~30 min), then slices out N random contiguous windows from that single in-memory array and backtests each — no per-run Binance calls.
-4. You get an aggregate summary (avg/median/min/max for return, drawdown, Sharpe, win rate, final balance) plus a sortable list of every individual run. Click any run to preview its equity curve and trade log, and step through them with Previous/Next.
-5. The "Download 90-day history" button next to the asset picker lets you pre-warm that cache explicitly (useful before running several strategies/params back to back on the same asset).
+1. Pick an asset (top right) and click "Download 90-day history" — this fetches the trailing 90 days of hourly candles for that asset once and caches them in-memory (~30 min). Running a backtest is disabled until this is done. The cache is checked (not blindly assumed) on every page load/asset switch, so a "downloaded" state correctly persists across a browser refresh as long as the server process and cache are still warm.
+2. Pick a strategy, tune its parameters (initial capital, trading fee, and strategy-specific knobs), and hit "Run backtest". The server runs the strategy's `generateSignals` over the full cached history — each signal is computed using only candles up to that point, so there's no lookahead into future prices.
+3. You get final balance, total return, max drawdown, Sharpe ratio, win rate, and trade count, plus an equity curve with buy/sell markers and a full trade log.
 
 ## Notes / limitations
 
 - This is a **simulation only** — no real orders are ever placed, no exchange account is connected, no API keys are used.
-- All candles are hourly, and each random window is capped at 90 days wide.
-- Backtests assume you can always buy/sell at the exact candle close price, minus a trading fee. The fee defaults to Binance/KuCoin's standard 0.1% taker fee, or set a custom %. Real slippage/liquidity isn't modeled.
-- The trailing 90-day candle set is cached in-memory per asset for ~30 minutes; only the current, still-forming hourly candle can go stale within that window.
+- All candles are hourly, covering the trailing 90 days (about 2,160 candles).
+- Every built-in strategy enforces a max hold time (a few hours up to 48h) so trades reflect genuine intraday positions rather than riding a trend for days — see `lib/strategies/maxHold.ts`.
+- Backtests assume you can always buy/sell at the exact candle close price, minus a trading fee (Binance/KuCoin's standard 0.1% taker fee). Real slippage/liquidity isn't modeled.
+- The 90-day candle set is cached in-memory per asset for ~30 minutes; only the current, still-forming hourly candle can go stale within that window.

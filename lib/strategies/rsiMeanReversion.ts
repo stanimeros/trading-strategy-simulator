@@ -1,10 +1,12 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
 import { rsi } from "@/lib/strategies/helpers";
+import { capHoldingPeriod } from "@/lib/strategies/maxHold";
 
 function generateSignals(candles: Candle[], params: Record<string, number>): Signal[] {
-  const period = Math.max(2, Math.round(params.period ?? 14));
+  const period = Math.max(2, Math.round(params.period ?? 6));
   const oversold = params.oversold ?? 30;
   const overbought = params.overbought ?? 70;
+  const maxHoldHours = Math.max(1, Math.round(params.maxHoldHours ?? 12));
 
   const signals: Signal[] = [];
   let inPosition = false;
@@ -26,17 +28,19 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
     signals.push({ date: candles[i].date, action });
   }
 
-  return signals;
+  return capHoldingPeriod(candles, signals, maxHoldHours);
 }
 
 export const rsiMeanReversionStrategy: StrategyDefinition = {
   id: "rsi-mean-reversion",
   name: "RSI Mean Reversion",
-  description: "Buys when RSI signals oversold, sells when it signals overbought.",
+  description:
+    "Buys when RSI signals oversold, sells when it signals overbought or after the max hold time — whichever comes first.",
   paramSchema: [
-    { key: "period", label: "RSI period (days)", min: 2, max: 30, step: 1, default: 14 },
+    { key: "period", label: "RSI period (hours)", min: 2, max: 24, step: 1, default: 6 },
     { key: "oversold", label: "Oversold threshold", min: 5, max: 45, step: 1, default: 30 },
     { key: "overbought", label: "Overbought threshold", min: 55, max: 95, step: 1, default: 70 },
+    { key: "maxHoldHours", label: "Max hold time (hours)", min: 1, max: 48, step: 1, default: 12 },
   ],
   generateSignals,
 };

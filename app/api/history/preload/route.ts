@@ -1,7 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAsset } from "@/lib/data/assets";
-import { getHistoricalCandles } from "@/lib/data/market";
+import { getHistoricalCandles, peekFullHistoryCache } from "@/lib/data/market";
 import { fullHistoryWindow } from "@/lib/time";
+
+export async function GET(req: NextRequest) {
+  const assetId = req.nextUrl.searchParams.get("assetId") ?? "";
+  const asset = getAsset(assetId);
+  if (!asset) {
+    return NextResponse.json({ error: `Unknown asset: ${assetId}` }, { status: 400 });
+  }
+
+  const cached = peekFullHistoryCache(assetId);
+  if (!cached) return NextResponse.json({ cached: false });
+  return NextResponse.json({ cached: true, candleCount: cached.length });
+}
 
 export async function POST(req: NextRequest) {
   const { assetId } = (await req.json()) ?? {};
