@@ -1,5 +1,6 @@
 export interface Candle {
-  date: string; // ISO date
+  date: string; // human-readable, e.g. "2026-08-22 10:00"
+  timestamp: number; // epoch ms, the candle's open time
   close: number;
 }
 
@@ -65,4 +66,40 @@ export interface BacktestResult {
   transactions: Transaction[];
   equityCurve: { date: string; equity: number }[];
   candles: Candle[];
+}
+
+export interface MetricSummary {
+  avg: number;
+  median: number;
+  min: number;
+  max: number;
+}
+
+export interface MonteCarloRun {
+  startTime: number;
+  endTime: number;
+  totalReturnPct: number;
+  maxDrawdownPct: number;
+  sharpeRatio: number;
+  winRate: number;
+  numTrades: number;
+  finalBalance: number;
+  trades: Trade[];
+  transactions: Transaction[];
+  equityCurve: { date: string; equity: number }[];
+}
+
+export interface MonteCarloResult {
+  asset: AssetDefinition;
+  strategyId: string;
+  strategyName: string;
+  params: Record<string, number>;
+  runs: MonteCarloRun[];
+  summary: {
+    totalReturnPct: MetricSummary;
+    maxDrawdownPct: MetricSummary;
+    sharpeRatio: MetricSummary;
+    winRate: MetricSummary;
+    finalBalance: MetricSummary;
+  };
 }

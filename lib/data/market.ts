@@ -3,7 +3,7 @@ import { getAsset } from "@/lib/data/assets";
 import { Candle } from "@/lib/types";
 
 const PRICE_TTL_MS = 60_000; // current price moves fast
-const HISTORY_TTL_MS = 5 * 60_000; // hourly candles barely change within a session
+const HISTORY_TTL_MS = 30 * 60_000; // only the current (still-forming) hourly candle can change
 
 const cache = new Map<string, { expires: number; data: unknown }>();
 

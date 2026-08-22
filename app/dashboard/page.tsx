@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import EquityChart from "@/app/components/EquityChart";
-import { BacktestResult, StrategyParamSchema } from "@/lib/types";
+import BacktestSummary from "@/app/components/BacktestSummary";
+import { MonteCarloResult, StrategyParamSchema } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -53,10 +53,8 @@ interface StrategyOption {
   paramSchema: StrategyParamSchema[];
 }
 
-function toDatetimeLocal(ms: number): string {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function formatTs(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 }
 
 export default function DashboardPage() {
@@ -67,19 +65,23 @@ export default function DashboardPage() {
   const [strategyId, setStrategyId] = useState("");
   const [params, setParams] = useState<Record<string, number>>({});
 
-  const [periodMode, setPeriodMode] = useState<"range" | "random">("range");
-  const [startInput, setStartInput] = useState(() => toDatetimeLocal(Date.now() - 30 * DAY_MS));
-  const [endInput, setEndInput] = useState(() => toDatetimeLocal(Date.now()));
-  const [randomAmount, setRandomAmount] = useState(7);
-  const [randomUnit, setRandomUnit] = useState<"hours" | "days">("days");
+  const [batchAmount, setBatchAmount] = useState(7);
+  const [batchUnit, setBatchUnit] = useState<"hours" | "days">("days");
+  const [batchRuns, setBatchRuns] = useState(20);
 
   const [initialCapital, setInitialCapital] = useState(1000);
   const [feePresetId, setFeePresetId] = useState("binance");
   const [customFeePct, setCustomFeePct] = useState(0.1);
 
-  const [result, setResult] = useState<BacktestResult | null>(null);
+  const [batchResult, setBatchResult] = useState<MonteCarloResult | null>(null);
+  const [selectedRunIndex, setSelectedRunIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [preloadStatus, setPreloadStatus] = useState<"idle" | "loading" | "done" | "error">(
+    "idle"
+  );
+  const [preloadCount, setPreloadCount] = useState(0);
 
   useEffect(() => {
     fetch("/api/assets")
@@ -102,6 +104,11 @@ export default function DashboardPage() {
     [strategies, strategyId]
   );
 
+  const sortedRuns = useMemo(
+    () => (batchResult ? [...batchResult.runs].sort((a, b) => b.totalReturnPct - a.totalReturnPct) : []),
+    [batchResult]
+  );
+
   const feePct =
     feePresetId === "custom"
       ? customFeePct
@@ -116,53 +123,62 @@ export default function DashboardPage() {
     setParams(defaults);
   }
 
-  function randomizePeriod() {
-    const durationMs = Math.min(
-      MAX_RANGE_MS,
-      Math.max(HOUR_MS, randomAmount * (randomUnit === "hours" ? HOUR_MS : DAY_MS))
-    );
-    const now = Date.now();
-    const earliestStart = now - 365 * DAY_MS;
-    const latestStart = now - durationMs;
-    const start = earliestStart + Math.random() * Math.max(0, latestStart - earliestStart);
-    setStartInput(toDatetimeLocal(start));
-    setEndInput(toDatetimeLocal(start + durationMs));
+  function handleAssetChange(id: string) {
+    setAssetId(id);
+    setPreloadStatus("idle");
+  }
+
+  async function preloadHistory() {
+    setPreloadStatus("loading");
+    try {
+      const res = await fetch("/api/history/preload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Preload failed");
+      setPreloadCount(data.candleCount);
+      setPreloadStatus("done");
+    } catch {
+      setPreloadStatus("error");
+    }
   }
 
   async function runBacktest() {
-    const startTime = new Date(startInput).getTime();
-    const endTime = new Date(endInput).getTime();
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime >= endTime) {
-      setError("Start must be before end.");
-      return;
-    }
-
     setLoading(true);
     setError(null);
-    setResult(null);
+    setBatchResult(null);
     try {
-      const res = await fetch("/api/backtest", {
+      const durationMs = Math.min(
+        MAX_RANGE_MS,
+        Math.max(HOUR_MS, batchAmount * (batchUnit === "hours" ? HOUR_MS : DAY_MS))
+      );
+      const res = await fetch("/api/backtest/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           assetId,
           strategyId,
           params,
-          startTime,
-          endTime,
+          durationMs,
+          runs: batchRuns,
           initialCapital,
           feePct,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Backtest failed");
-      setResult(data);
+      if (!res.ok) throw new Error(data.error ?? "Batch backtest failed");
+      setBatchResult(data);
+      setSelectedRunIndex(0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
   }
+
+  const selectedRun = sortedRuns[selectedRunIndex];
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
@@ -186,7 +202,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Asset</Label>
-                <Select value={assetId} onValueChange={(v) => v && setAssetId(v)}>
+                <Select value={assetId} onValueChange={(v) => v && handleAssetChange(v)}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select asset">
                       {(value: string) => {
@@ -203,6 +219,25 @@ export default function DashboardPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!assetId || preloadStatus === "loading"}
+                    onClick={preloadHistory}
+                  >
+                    {preloadStatus === "loading" ? "Downloading…" : "Download 90-day history"}
+                  </Button>
+                  {preloadStatus === "done" && (
+                    <span className="text-xs text-green-500 whitespace-nowrap">
+                      ✓ {preloadCount} candles cached
+                    </span>
+                  )}
+                  {preloadStatus === "error" && (
+                    <span className="text-xs text-destructive">Download failed</span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -282,72 +317,44 @@ export default function DashboardPage() {
             </div>
 
             <div className="space-y-2 border-t border-border pt-4">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <Label>Backtest period (hourly candles, max 90 days wide)</Label>
-                <div className="flex gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={periodMode === "range" ? "secondary" : "ghost"}
-                    onClick={() => setPeriodMode("range")}
-                  >
-                    Fixed range
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={periodMode === "random" ? "secondary" : "ghost"}
-                    onClick={() => setPeriodMode("random")}
-                  >
-                    Random window
-                  </Button>
-                </div>
-              </div>
-
-              {periodMode === "random" && (
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label className="text-xs text-muted-foreground">Duration</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      className="w-24"
-                      value={randomAmount}
-                      onChange={(e) => setRandomAmount(Number(e.target.value))}
-                    />
-                  </div>
-                  <Select value={randomUnit} onValueChange={(v) => v && setRandomUnit(v as "hours" | "days")}>
-                    <SelectTrigger className="w-28">
-                      <SelectValue>
-                        {(value: string) => (value === "hours" ? "Hours" : "Days")}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="hours">Hours</SelectItem>
-                      <SelectItem value="days">Days</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Button type="button" variant="outline" onClick={randomizePeriod}>
-                    Randomize
-                  </Button>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Label>Backtest period (hourly candles, max 90 days wide per window)</Label>
+              <p className="text-xs text-muted-foreground">
+                Runs the strategy over many random windows sliced from the trailing 90 days of
+                candles and summarizes the results — a quick way to see if a strategy holds up or
+                just got lucky on one period. That 90-day dataset is fetched once and cached
+                (~30 min), so every run reuses it instead of re-hitting Binance.
+              </p>
+              <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs text-muted-foreground">Start</Label>
+                  <Label className="text-xs text-muted-foreground">Window duration</Label>
                   <Input
-                    type="datetime-local"
-                    value={startInput}
-                    onChange={(e) => setStartInput(e.target.value)}
+                    type="number"
+                    min={1}
+                    className="w-24"
+                    value={batchAmount}
+                    onChange={(e) => setBatchAmount(Number(e.target.value))}
                   />
                 </div>
+                <Select value={batchUnit} onValueChange={(v) => v && setBatchUnit(v as "hours" | "days")}>
+                  <SelectTrigger className="w-28">
+                    <SelectValue>{(value: string) => (value === "hours" ? "Hours" : "Days")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hours">Hours</SelectItem>
+                    <SelectItem value="days">Days</SelectItem>
+                  </SelectContent>
+                </Select>
                 <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs text-muted-foreground">End</Label>
+                  <Label className="text-xs text-muted-foreground"># of random windows (max 50)</Label>
                   <Input
-                    type="datetime-local"
-                    value={endInput}
-                    onChange={(e) => setEndInput(e.target.value)}
+                    type="number"
+                    min={1}
+                    max={50}
+                    className="w-24"
+                    value={batchRuns}
+                    onChange={(e) =>
+                      setBatchRuns(Math.min(50, Math.max(1, Number(e.target.value) || 1)))
+                    }
                   />
                 </div>
               </div>
@@ -358,133 +365,182 @@ export default function DashboardPage() {
             )}
 
             <Button onClick={runBacktest} disabled={loading || !assetId || !strategyId}>
-              {loading ? "Running…" : "Run backtest"}
+              {loading ? "Running…" : `Run ${batchRuns} random backtests`}
             </Button>
 
             {error && <p className="text-sm text-destructive">{error}</p>}
           </CardContent>
         </Card>
 
-        {result && (
+        {batchResult && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <StatCard label="Final balance" value={`$${result.finalBalance.toFixed(2)}`} />
-              <StatCard
-                label="Total return"
-                value={`${result.totalReturnPct.toFixed(2)}%`}
-                positive={result.totalReturnPct >= 0}
-              />
-              <StatCard
-                label="Max drawdown"
-                value={`${result.maxDrawdownPct.toFixed(2)}%`}
-                positive={false}
-              />
-              <StatCard label="Sharpe ratio" value={result.sharpeRatio.toFixed(2)} />
-              <StatCard label="Win rate" value={`${result.winRate.toFixed(1)}%`} />
-              <StatCard label="# Trades" value={String(result.numTrades)} />
-            </div>
-
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Equity curve</CardTitle>
+                <CardTitle className="text-sm">
+                  {batchResult.runs.length} random-window summary
+                </CardTitle>
                 <CardDescription>
-                  Green markers = bought, red markers = sold. Hover a marker for the exact date.
+                  {batchResult.strategyName} on {batchResult.asset.symbol}, each run over an
+                  independent random window.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <EquityChart points={result.equityCurve} transactions={result.transactions} />
+              <CardContent className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Metric</TableHead>
+                      <TableHead>Avg</TableHead>
+                      <TableHead>Median</TableHead>
+                      <TableHead>Min</TableHead>
+                      <TableHead>Max</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell>Total return %</TableCell>
+                      {(["avg", "median", "min", "max"] as const).map((k) => (
+                        <TableCell
+                          key={k}
+                          className={
+                            batchResult.summary.totalReturnPct[k] >= 0
+                              ? "text-green-500"
+                              : "text-red-500"
+                          }
+                        >
+                          {batchResult.summary.totalReturnPct[k].toFixed(2)}%
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Max drawdown %</TableCell>
+                      {(["avg", "median", "min", "max"] as const).map((k) => (
+                        <TableCell key={k} className="text-red-500">
+                          {batchResult.summary.maxDrawdownPct[k].toFixed(2)}%
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Sharpe ratio</TableCell>
+                      {(["avg", "median", "min", "max"] as const).map((k) => (
+                        <TableCell key={k}>{batchResult.summary.sharpeRatio[k].toFixed(2)}</TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Win rate %</TableCell>
+                      {(["avg", "median", "min", "max"] as const).map((k) => (
+                        <TableCell key={k}>{batchResult.summary.winRate[k].toFixed(1)}%</TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Final balance</TableCell>
+                      {(["avg", "median", "min", "max"] as const).map((k) => (
+                        <TableCell key={k}>
+                          ${batchResult.summary.finalBalance[k].toFixed(2)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Trade log</CardTitle>
-                <CardDescription>Every buy/sell pair the strategy made, in order.</CardDescription>
+                <CardTitle className="text-sm">Individual runs</CardTitle>
+                <CardDescription>
+                  Sorted by total return, best to worst. Click a row to preview it below.
+                </CardDescription>
               </CardHeader>
-              <CardContent>
-                {result.trades.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No trades were triggered in this period.
-                  </p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>#</TableHead>
-                        <TableHead>Bought on</TableHead>
-                        <TableHead>Buy price</TableHead>
-                        <TableHead>Sold on</TableHead>
-                        <TableHead>Sell price</TableHead>
-                        <TableHead>P&amp;L</TableHead>
-                        <TableHead>P&amp;L %</TableHead>
+              <CardContent className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>#</TableHead>
+                      <TableHead>Window</TableHead>
+                      <TableHead>Return %</TableHead>
+                      <TableHead>Max drawdown</TableHead>
+                      <TableHead>Sharpe</TableHead>
+                      <TableHead>Trades</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedRuns.map((r, i) => (
+                      <TableRow
+                        key={i}
+                        onClick={() => setSelectedRunIndex(i)}
+                        aria-selected={i === selectedRunIndex}
+                        className={`cursor-pointer ${i === selectedRunIndex ? "bg-muted" : ""}`}
+                      >
+                        <TableCell className="text-muted-foreground">{i + 1}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {formatTs(r.startTime)} {"→"} {formatTs(r.endTime)}
+                        </TableCell>
+                        <TableCell className={r.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"}>
+                          {r.totalReturnPct.toFixed(2)}%
+                        </TableCell>
+                        <TableCell className="text-red-500">
+                          {r.maxDrawdownPct.toFixed(2)}%
+                        </TableCell>
+                        <TableCell>{r.sharpeRatio.toFixed(2)}</TableCell>
+                        <TableCell>{r.numTrades}</TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {result.trades.map((t, i) => (
-                        <TableRow key={i}>
-                          <TableCell className="text-muted-foreground">{i + 1}</TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <Badge
-                                variant="outline"
-                                className="border-green-500/40 text-green-500"
-                              >
-                                BUY
-                              </Badge>
-                              {t.entryDate}
-                            </div>
-                          </TableCell>
-                          <TableCell>${t.entryPrice.toFixed(4)}</TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <Badge variant="outline" className="border-red-500/40 text-red-500">
-                                SELL
-                              </Badge>
-                              {t.exitDate}
-                            </div>
-                          </TableCell>
-                          <TableCell>${t.exitPrice.toFixed(4)}</TableCell>
-                          <TableCell className={t.pnl >= 0 ? "text-green-500" : "text-red-500"}>
-                            ${t.pnl.toFixed(2)}
-                          </TableCell>
-                          <TableCell className={t.pnlPct >= 0 ? "text-green-500" : "text-red-500"}>
-                            {t.pnlPct.toFixed(2)}%
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
+                    ))}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
+
+            {selectedRun && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium">
+                      Run preview — {formatTs(selectedRun.startTime)} → {formatTs(selectedRun.endTime)}
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Run {selectedRunIndex + 1} of {sortedRuns.length}, ranked by return.
+                    </p>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={selectedRunIndex === 0}
+                      onClick={() => setSelectedRunIndex((i) => Math.max(0, i - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={selectedRunIndex === sortedRuns.length - 1}
+                      onClick={() =>
+                        setSelectedRunIndex((i) => Math.min(sortedRuns.length - 1, i + 1))
+                      }
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+
+                <BacktestSummary
+                  finalBalance={selectedRun.finalBalance}
+                  totalReturnPct={selectedRun.totalReturnPct}
+                  maxDrawdownPct={selectedRun.maxDrawdownPct}
+                  sharpeRatio={selectedRun.sharpeRatio}
+                  winRate={selectedRun.winRate}
+                  numTrades={selectedRun.numTrades}
+                  equityCurve={selectedRun.equityCurve}
+                  transactions={selectedRun.transactions}
+                  trades={selectedRun.trades}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  positive,
-}: {
-  label: string;
-  value: string;
-  positive?: boolean;
-}) {
-  const color =
-    positive === undefined
-      ? "text-foreground"
-      : positive
-        ? "text-green-500"
-        : "text-red-500";
-  return (
-    <Card size="sm">
-      <CardContent>
-        <div className="text-xs text-muted-foreground">{label}</div>
-        <div className={`text-lg font-semibold ${color}`}>{value}</div>
-      </CardContent>
-    </Card>
   );
 }

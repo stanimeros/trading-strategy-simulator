@@ -1,6 +1,6 @@
 # Trading Strategy Simulator
 
-A paper-trading sandbox for testing trading strategies against real hourly historical prices — no real money involved. Pick an asset (gold, BTC, ETH, or meme coins like DOGE/SHIB), pick a strategy, tune its parameters, and backtest it over a fixed date range or a randomly chosen window.
+A paper-trading sandbox for testing trading strategies against real hourly historical prices — no real money involved. Pick an asset (gold, BTC, ETH, or meme coins like DOGE/SHIB), pick a strategy, tune its parameters, and Monte Carlo test it: run it over many random windows from the trailing 90 days and see the distribution of outcomes, not just one lucky (or unlucky) run.
 
 ## Stack
 
@@ -12,7 +12,8 @@ A paper-trading sandbox for testing trading strategies against real hourly histo
 
 ```
 lib/
-  types/           shared types (Candle, Signal, Strategy, BacktestResult, ...)
+  types/           shared types (Candle, Signal, Strategy, BacktestResult, MonteCarloResult, ...)
+  time.ts           HOUR_MS/DAY_MS/MAX_RANGE_MS + fullHistoryWindow() (rounds "now" to the hour for stable caching)
   data/
     assets.ts       list of supported assets (id, symbol, Binance pair)
     binance.ts       raw Binance fetchers (klines + ticker), handles pagination for wide ranges
@@ -25,13 +26,17 @@ lib/
     index.ts         strategy registry
   backtest/
     engine.ts         simulates trades from signals, computes P&L/drawdown/Sharpe/win rate
+    stats.ts          mean/median/min/max summary helper for Monte Carlo aggregation
 app/
   api/
-    assets/route.ts    GET  -> list of assets + strategies (with param schemas)
-    history/route.ts   GET  -> historical candles + current price for one asset
-    backtest/route.ts  POST -> run a backtest over a start/end range, returns full BacktestResult
-  dashboard/page.tsx    the UI: pick asset/strategy/params, pick a period (fixed range or random), run
-  components/EquityChart.tsx
+    assets/route.ts          GET  -> list of assets + strategies (with param schemas)
+    history/route.ts         GET  -> historical candles + current price for one asset
+    history/preload/route.ts POST -> pre-fetches & caches the trailing 90-day dataset for one asset
+    backtest/batch/route.ts  POST -> runs the strategy over N random windows, returns per-run results + avg/median/min/max summary
+  dashboard/page.tsx    the UI: pick asset/strategy/params, set window duration + # of runs, run
+  components/
+    BacktestSummary.tsx  shared stat-cards + equity chart + trade log view (used for both the aggregate view and per-run preview)
+    EquityChart.tsx
 ```
 
 ## Adding a new strategy
@@ -52,10 +57,17 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) — it redirects to `/dashboard`.
 
+## How a run works
+
+1. Pick asset, strategy, params, initial capital, and trading fee.
+2. Pick a window duration (e.g. 7 days) and a number of random windows (e.g. 20).
+3. Hit "Run N random backtests". The server fetches the trailing 90 days of hourly candles for that asset **once** (cached ~30 min), then slices out N random contiguous windows from that single in-memory array and backtests each — no per-run Binance calls.
+4. You get an aggregate summary (avg/median/min/max for return, drawdown, Sharpe, win rate, final balance) plus a sortable list of every individual run. Click any run to preview its equity curve and trade log, and step through them with Previous/Next.
+5. The "Download 90-day history" button next to the asset picker lets you pre-warm that cache explicitly (useful before running several strategies/params back to back on the same asset).
+
 ## Notes / limitations
 
 - This is a **simulation only** — no real orders are ever placed, no exchange account is connected, no API keys are used.
-- All candles are hourly. The dashboard's "Backtest period" lets you pick a fixed start/end datetime range, or generate a random window (choose a duration in hours/days, then "Randomize" picks a random point within the last year).
-- A backtest range is capped at 90 days wide (2,160 hourly candles, paginated across a few Binance requests) to keep runs fast.
+- All candles are hourly, and each random window is capped at 90 days wide.
 - Backtests assume you can always buy/sell at the exact candle close price, minus a trading fee. The fee defaults to Binance/KuCoin's standard 0.1% taker fee, or set a custom %. Real slippage/liquidity isn't modeled.
-- Historical candle responses are cached in-memory for 5 minutes per asset/exact date range to avoid hammering Binance on repeat backtests.
+- The trailing 90-day candle set is cached in-memory per asset for ~30 minutes; only the current, still-forming hourly candle can go stale within that window.
