@@ -1,7 +1,11 @@
 export interface Candle {
   date: string; // human-readable, e.g. "2026-08-22 10:00"
   timestamp: number; // epoch ms, the candle's open time
+  open: number;
+  high: number;
+  low: number;
   close: number;
+  volume: number; // base-asset volume traded during the hour
 }
 
 export type SignalAction = "buy" | "sell" | "hold";

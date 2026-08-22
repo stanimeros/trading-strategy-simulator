@@ -49,6 +49,10 @@ export async function getBinanceHistoricalCandles(
   return raw.map((k) => ({
     date: new Date(k[0]).toISOString().slice(0, 16).replace("T", " "),
     timestamp: k[0],
+    open: Number(k[1]),
+    high: Number(k[2]),
+    low: Number(k[3]),
     close: Number(k[4]),
+    volume: Number(k[5]),
   }));
 }

@@ -61,6 +61,66 @@ export const ASSETS: AssetDefinition[] = [
     name: "Pepe (meme)",
     binanceSymbol: "PEPEUSDT",
   },
+  {
+    id: "binancecoin",
+    symbol: "BNB",
+    name: "BNB",
+    binanceSymbol: "BNBUSDT",
+  },
+  {
+    id: "chainlink",
+    symbol: "LINK",
+    name: "Chainlink",
+    binanceSymbol: "LINKUSDT",
+  },
+  {
+    id: "polkadot",
+    symbol: "DOT",
+    name: "Polkadot",
+    binanceSymbol: "DOTUSDT",
+  },
+  {
+    id: "avalanche",
+    symbol: "AVAX",
+    name: "Avalanche",
+    binanceSymbol: "AVAXUSDT",
+  },
+  {
+    id: "cosmos",
+    symbol: "ATOM",
+    name: "Cosmos",
+    binanceSymbol: "ATOMUSDT",
+  },
+  {
+    id: "uniswap",
+    symbol: "UNI",
+    name: "Uniswap",
+    binanceSymbol: "UNIUSDT",
+  },
+  {
+    id: "tron",
+    symbol: "TRX",
+    name: "Tron",
+    binanceSymbol: "TRXUSDT",
+  },
+  {
+    id: "stellar",
+    symbol: "XLM",
+    name: "Stellar",
+    binanceSymbol: "XLMUSDT",
+  },
+  {
+    id: "bitcoin-cash",
+    symbol: "BCH",
+    name: "Bitcoin Cash",
+    binanceSymbol: "BCHUSDT",
+  },
+  {
+    id: "ethereum-classic",
+    symbol: "ETC",
+    name: "Ethereum Classic",
+    binanceSymbol: "ETCUSDT",
+  },
 ];
 
 export function getAsset(id: string): AssetDefinition | undefined {
