@@ -256,16 +256,6 @@ export default function OptimizePage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              Optimizing happens server-side only — run{" "}
-              <code className="text-xs bg-muted px-1 py-0.5 rounded">npm run optimize</code> in
-              the terminal to refresh these results, then reload this page.
-            </p>
-          </CardContent>
-        </Card>
-
         {rows.length > 0 && (
           <Card>
             <CardHeader>

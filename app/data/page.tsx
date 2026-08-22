@@ -53,10 +53,7 @@ export default function DataPage() {
             <Badge variant="secondary">1 of 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Read-only status of each coin&apos;s cached hourly price history. Downloading
-            happens server-side only — run{" "}
-            <code className="text-xs bg-muted px-1 py-0.5 rounded">npm run download-data</code>{" "}
-            in the terminal to fetch or refresh it, then reload this page.
+            Read-only status of each coin&apos;s cached hourly price history.
           </p>
         </header>
 
