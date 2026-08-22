@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import { StrategyParamSchema } from "@/lib/types";
@@ -57,6 +57,8 @@ export default function OptimizePage() {
   const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [log, setLog] = useState<string[]>([]);
+  const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetch("/api/assets")
@@ -64,19 +66,46 @@ export default function OptimizePage() {
       .then((data) => setStrategies(data.strategies ?? []));
   }, []);
 
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ block: "nearest" });
+  }, [log]);
+
   async function runOptimization() {
     setLoading(true);
     setError(null);
     setMatrix(null);
+    setLog([]);
     try {
       const res = await fetch("/api/optimize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Optimization failed");
-      setMatrix(data.matrix);
+      if (!res.ok || !res.body) throw new Error("Optimization failed to start");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.type === "log") {
+            setLog((l) => [...l, event.message]);
+          } else if (event.type === "done") {
+            setMatrix(event.matrix);
+          } else if (event.type === "error") {
+            throw new Error(event.message);
+          }
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -151,6 +180,26 @@ export default function OptimizePage() {
           )}
         </Card>
 
+        {log.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">
+                {loading ? "Working…" : "Log"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="max-h-56 overflow-y-auto rounded-md bg-muted/30 p-3 font-mono text-xs space-y-0.5">
+                {log.map((line, i) => (
+                  <div key={i} className="text-muted-foreground">
+                    {line}
+                  </div>
+                ))}
+                <div ref={logEndRef} />
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {matrix &&
           matrix.map((asset) => {
             const sorted = [...asset.results].sort(
@@ -184,7 +233,10 @@ export default function OptimizePage() {
                         <TableHead>Strategy</TableHead>
                         <TableHead>Train return</TableHead>
                         <TableHead>Val return</TableHead>
-                        <TableHead>Test return</TableHead>
+                        <TableHead>Test return (full)</TableHead>
+                        <TableHead>Avg/week</TableHead>
+                        <TableHead>Avg/2wk</TableHead>
+                        <TableHead>Avg/month</TableHead>
                         <TableHead>Test Sharpe</TableHead>
                         <TableHead>Test trades</TableHead>
                         <TableHead>Best params</TableHead>
@@ -239,6 +291,32 @@ export default function OptimizePage() {
                               }
                             >
                               {r.test.totalReturnPct.toFixed(1)}%
+                            </TableCell>
+                            <TableCell
+                              className={
+                                r.testWeekly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                              }
+                            >
+                              {r.testWeekly.avgReturnPct.toFixed(2)}%
+                              <span className="text-muted-foreground"> ({r.testWeekly.periods})</span>
+                            </TableCell>
+                            <TableCell
+                              className={
+                                r.testBiweekly.avgReturnPct >= 0
+                                  ? "text-green-500"
+                                  : "text-red-500"
+                              }
+                            >
+                              {r.testBiweekly.avgReturnPct.toFixed(2)}%
+                              <span className="text-muted-foreground"> ({r.testBiweekly.periods})</span>
+                            </TableCell>
+                            <TableCell
+                              className={
+                                r.testMonthly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                              }
+                            >
+                              {r.testMonthly.avgReturnPct.toFixed(2)}%
+                              <span className="text-muted-foreground"> ({r.testMonthly.periods})</span>
                             </TableCell>
                             <TableCell>{r.test.sharpeRatio.toFixed(2)}</TableCell>
                             <TableCell>{r.test.numTrades}</TableCell>

@@ -3,6 +3,8 @@ import { runBacktest } from "@/lib/backtest/engine";
 import { CandleSplit } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
 import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
+import { chunkCandlesByDuration } from "@/lib/backtest/chunk";
+import { DAY_MS } from "@/lib/time";
 
 export interface SplitPerformance {
   totalReturnPct: number;
@@ -12,6 +14,11 @@ export interface SplitPerformance {
   numTrades: number;
 }
 
+export interface PeriodAverage {
+  avgReturnPct: number;
+  periods: number;
+}
+
 export interface OptimizeResult {
   strategyId: string;
   strategyName: string;
@@ -19,6 +26,9 @@ export interface OptimizeResult {
   train: SplitPerformance;
   validation: SplitPerformance;
   test: SplitPerformance;
+  testWeekly: PeriodAverage;
+  testBiweekly: PeriodAverage;
+  testMonthly: PeriodAverage;
 }
 
 function toPerf(result: { totalReturnPct: number; maxDrawdownPct: number; sharpeRatio: number; winRate: number; numTrades: number }): SplitPerformance {
@@ -50,6 +60,30 @@ function backtestOn(
     initialCapital,
     feePct,
   });
+}
+
+// Backtests the same chosen params independently over each chunk (fresh capital per
+// chunk) and averages the returns — this is what catches a result that's really just one
+// great stretch carrying an otherwise flat or losing period, which a single full-period
+// number can hide.
+function averagePeriodReturn(
+  asset: AssetDefinition,
+  strategy: StrategyDefinition,
+  chunks: Candle[][],
+  params: Record<string, number>,
+  initialCapital: number,
+  feePct: number
+): PeriodAverage {
+  const usableChunks = chunks.filter((c) => c.length >= 5);
+  if (usableChunks.length === 0) return { avgReturnPct: 0, periods: 0 };
+
+  const returns = usableChunks.map(
+    (c) => backtestOn(asset, strategy, c, params, initialCapital, feePct).totalReturnPct
+  );
+  return {
+    avgReturnPct: returns.reduce((a, b) => a + b, 0) / returns.length,
+    periods: returns.length,
+  };
 }
 
 // A config that never trades scores Sharpe=0, which can beat a config with a losing
@@ -116,6 +150,30 @@ export function optimizeStrategy(
   }
 
   const testResult = backtestOn(asset, strategy, test, best.params, initialCapital, feePct);
+  const testWeekly = averagePeriodReturn(
+    asset,
+    strategy,
+    chunkCandlesByDuration(test, 7 * DAY_MS),
+    best.params,
+    initialCapital,
+    feePct
+  );
+  const testBiweekly = averagePeriodReturn(
+    asset,
+    strategy,
+    chunkCandlesByDuration(test, 14 * DAY_MS),
+    best.params,
+    initialCapital,
+    feePct
+  );
+  const testMonthly = averagePeriodReturn(
+    asset,
+    strategy,
+    chunkCandlesByDuration(test, 30 * DAY_MS),
+    best.params,
+    initialCapital,
+    feePct
+  );
 
   return {
     strategyId: strategy.id,
@@ -124,5 +182,8 @@ export function optimizeStrategy(
     train: toPerf(best.result),
     validation: toPerf(bestValidation),
     test: toPerf(testResult),
+    testWeekly,
+    testBiweekly,
+    testMonthly,
   };
 }
