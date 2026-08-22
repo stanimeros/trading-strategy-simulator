@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAsset } from "@/lib/data/assets";
-import { getHistoricalCandles, peekFullHistoryCache } from "@/lib/data/market";
-import { fullHistoryWindow } from "@/lib/time";
+import { peekFullHistoryCache } from "@/lib/data/market";
 import { splitCandles } from "@/lib/backtest/split";
 
 function testRange(candles: import("@/lib/types").Candle[]) {
@@ -10,6 +9,9 @@ function testRange(candles: import("@/lib/types").Candle[]) {
   return { startTime: test[0].timestamp, endTime: test[test.length - 1].timestamp };
 }
 
+// Read-only: reports whether this asset's history is cached on disk/in memory. Actually
+// downloading is a deliberate, explicit action (`npm run download-data`), never a side
+// effect of a page load or API call — see lib/data/market.ts.
 export async function GET(req: NextRequest) {
   const assetId = req.nextUrl.searchParams.get("assetId") ?? "";
   const asset = getAsset(assetId);
@@ -24,30 +26,4 @@ export async function GET(req: NextRequest) {
     candleCount: cached.length,
     testRange: testRange(cached),
   });
-}
-
-export async function POST(req: NextRequest) {
-  const { assetId } = (await req.json()) ?? {};
-
-  const asset = getAsset(assetId);
-  if (!asset) {
-    return NextResponse.json({ error: `Unknown asset: ${assetId}` }, { status: 400 });
-  }
-
-  try {
-    const { start, end } = fullHistoryWindow();
-    const candles = await getHistoricalCandles(assetId, start, end);
-    return NextResponse.json({
-      cached: true,
-      candleCount: candles.length,
-      startTime: start,
-      endTime: end,
-      testRange: testRange(candles),
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Preload failed" },
-      { status: 502 }
-    );
-  }
 }

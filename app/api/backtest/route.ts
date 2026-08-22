@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const { start, end } = fullHistoryWindow();
-    let candles = await getHistoricalCandles(assetId, start, end);
+    let candles = getHistoricalCandles(assetId, start, end);
     if (startTime != null && endTime != null) {
       candles = candles.filter(
         (c) => c.timestamp >= Number(startTime) && c.timestamp <= Number(endTime)

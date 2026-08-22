@@ -15,10 +15,8 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [candles, currentPrice] = await Promise.all([
-      getHistoricalCandles(assetId, startTime, endTime),
-      getCurrentPrice(assetId),
-    ]);
+    const candles = getHistoricalCandles(assetId, startTime, endTime);
+    const currentPrice = await getCurrentPrice(assetId);
     return NextResponse.json({ asset, candles, currentPrice });
   } catch (err) {
     return NextResponse.json(

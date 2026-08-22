@@ -25,7 +25,21 @@ export async function getCurrentPrice(assetId: string): Promise<number> {
 // candles — only the gap between the last saved candle and now gets fetched.
 const memoryCache = new Map<string, Candle[]>();
 
-export async function getFullHistory(assetId: string): Promise<Candle[]> {
+// Reads only what's already on disk/in memory — never calls Binance. Downloading is a
+// deliberate, explicit action (scripts/download-data.ts), not something a page load or
+// API request should trigger as a side effect.
+export function getCachedHistory(assetId: string): Candle[] {
+  const cached = peekFullHistoryCache(assetId);
+  if (!cached) {
+    throw new Error(`No cached history for ${assetId} — run \`npm run download-data\` first.`);
+  }
+  return cached;
+}
+
+// Hits Binance: downloads missing/fresh candles and persists them to disk. Only called
+// from scripts/download-data.ts and scripts/optimize.ts, never from a request handler —
+// see getCachedHistory for the read-only path the UI/API actually uses.
+export async function downloadFullHistory(assetId: string): Promise<Candle[]> {
   const asset = getAsset(assetId);
   if (!asset) throw new Error(`Unknown asset: ${assetId}`);
 
@@ -77,12 +91,12 @@ export async function getFullHistory(assetId: string): Promise<Candle[]> {
   return candles;
 }
 
-export async function getHistoricalCandles(
+export function getHistoricalCandles(
   assetId: string,
   startTime: number,
   endTime: number
-): Promise<Candle[]> {
-  const all = await getFullHistory(assetId);
+): Candle[] {
+  const all = getCachedHistory(assetId);
   return all.filter((c) => c.timestamp >= startTime && c.timestamp <= endTime);
 }
 
