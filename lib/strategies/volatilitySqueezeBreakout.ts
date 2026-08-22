@@ -55,6 +55,9 @@ export const volatilitySqueezeBreakoutStrategy: StrategyDefinition = {
   id: "volatility-squeeze-breakout",
   name: "Volatility Squeeze Breakout",
   family: "trend",
+  status: "orphaned",
+  orphanedReason:
+    "-1.08 mean Sharpe, 10% of assets positive post-fix (literature/README.md round 2). Missing a confirmation filter the literature says helps (RSI/ADX), and the trailing-stop switch made it worse, not better.",
   description:
     "Waits for a period of unusually low volatility (a squeeze), then buys only if price then breaks out above its band — trading the expansion, not just any breakout.",
   paramSchema: [

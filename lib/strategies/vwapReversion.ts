@@ -41,6 +41,7 @@ export const vwapReversionStrategy: StrategyDefinition = {
   id: "vwap-reversion",
   name: "VWAP Reversion",
   family: "reversion",
+  status: "active",
   description:
     "Buys when price trades well below its rolling volume-weighted average price, sells once it reverts back to VWAP.",
   paramSchema: [

@@ -42,6 +42,9 @@ export const bollingerMeanReversionStrategy: StrategyDefinition = {
   id: "bollinger-mean-reversion",
   name: "Bollinger Band Mean Reversion",
   family: "reversion",
+  status: "orphaned",
+  orphanedReason:
+    "-1.21 mean Sharpe, 10% of assets positive post-fix (literature/README.md round 2). Literature says this needs a regime filter this codebase doesn't have — crypto trends persistently enough that naive reversion averages into ongoing moves.",
   description:
     "Buys when price closes below its lower volatility band (statistically stretched), sells once it reverts back to the average.",
   paramSchema: [

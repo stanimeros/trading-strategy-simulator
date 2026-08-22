@@ -38,6 +38,9 @@ export const obvTrendStrategy: StrategyDefinition = {
   id: "obv-trend",
   name: "OBV Volume-Flow Trend",
   family: "trend",
+  status: "orphaned",
+  orphanedReason:
+    "-1.75 mean Sharpe, 5% of assets positive post-fix (literature/README.md round 2). Weakest literature support of the eight (no academic source evaluates OBV standalone) and the trailing-stop switch didn't help.",
   description:
     "Trades on volume flow instead of price pattern: buys when cumulative buying volume turns bullish relative to its trend, sells when it turns bearish.",
   paramSchema: [

@@ -29,6 +29,8 @@ interface StrategyOption {
   name: string;
   description: string;
   paramSchema: StrategyParamSchema[];
+  status: "active" | "orphaned";
+  orphanedReason?: string;
 }
 
 interface FlatRow extends OptimizeResult {
@@ -202,9 +204,15 @@ export default function OptimizePage() {
   // low-sample and unstable rows (see badges below), and rows whose Sharpe doesn't clear
   // the deflated-Sharpe significance bar (literature/backtest-methodology.md) — otherwise
   // "best fit" can land on the search's own luckiest trial rather than a real edge.
-  const best = sortedRows.find(
-    (r) => r.test.numTrades >= 30 && !r.stability.isSpike && r.deflatedSharpe >= 0.95
-  );
+  const best = sortedRows.find((r) => {
+    const meta = strategies.find((s) => s.id === r.strategyId);
+    return (
+      meta?.status !== "orphaned" &&
+      r.test.numTrades >= 30 &&
+      !r.stability.isSpike &&
+      r.deflatedSharpe >= 0.95
+    );
+  });
 
   if (!gateChecked) return <PageLoading message="Checking downloaded data…" />;
   if (strategies.length === 0) return <PageLoading message="Loading strategies…" />;
@@ -234,12 +242,26 @@ export default function OptimizePage() {
           <h2 className="text-sm font-medium mb-2">Strategies — what each one is doing</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {strategies.map((s) => (
-              <Card key={s.id}>
+              <Card key={s.id} className={s.status === "orphaned" ? "opacity-60" : undefined}>
                 <CardHeader>
-                  <CardTitle className="text-sm">{s.name}</CardTitle>
+                  <CardTitle className="text-sm flex items-center gap-1.5">
+                    {s.name}
+                    {s.status === "orphaned" && (
+                      <Badge
+                        variant="outline"
+                        className="border-muted-foreground/40 text-muted-foreground"
+                        title={s.orphanedReason}
+                      >
+                        orphaned
+                      </Badge>
+                    )}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground">{s.description}</p>
+                  {s.status === "orphaned" && s.orphanedReason && (
+                    <p className="text-xs text-muted-foreground mt-1.5 italic">{s.orphanedReason}</p>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -297,6 +319,7 @@ export default function OptimizePage() {
                     // of trades going well/badly swings it wildly (e.g. PEPE's 2.3 Sharpe on
                     // just 5 test trades collapsed to noise the moment more coins were added).
                     const lowSample = r.test.numTrades < 30;
+                    const strategyMeta = strategies.find((s) => s.id === r.strategyId);
                     return (
                       <Fragment key={key}>
                         <TableRow
@@ -310,6 +333,15 @@ export default function OptimizePage() {
                           <TableCell>
                             <div className="flex items-center gap-1.5 whitespace-nowrap">
                               {r.strategyName}
+                              {strategyMeta?.status === "orphaned" && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-muted-foreground/40 text-muted-foreground"
+                                  title={strategyMeta.orphanedReason}
+                                >
+                                  orphaned
+                                </Badge>
+                              )}
                               {r === best && (
                                 <Badge
                                   variant="outline"

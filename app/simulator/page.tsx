@@ -65,6 +65,8 @@ interface StrategyOption {
   name: string;
   description: string;
   paramSchema: StrategyParamSchema[];
+  status: "active" | "orphaned";
+  orphanedReason?: string;
 }
 
 function toDatetimeLocal(ms: number): string {
@@ -362,13 +364,20 @@ function SimulatorInner() {
                 <Select value={strategyId} onValueChange={handleStrategyChange}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select strategy">
-                      {(value: string) => strategies.find((s) => s.id === value)?.name ?? value}
+                      {(value: string) => {
+                        const s = strategies.find((s) => s.id === value);
+                        if (!s) return value;
+                        return s.status === "orphaned" ? `${s.name} (orphaned)` : s.name;
+                      }}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {strategies.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
+                      <SelectItem key={s.id} value={s.id} title={s.orphanedReason}>
                         {s.name}
+                        {s.status === "orphaned" && (
+                          <span className="text-muted-foreground"> (orphaned)</span>
+                        )}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -39,11 +39,19 @@ export interface StrategyParamSchema {
 // (target a bounded reversion distance) — see literature/risk-exit-design.md.
 export type StrategyFamily = "trend" | "reversion";
 
+// "orphaned" = round-2 internal evidence (literature/README.md) showed no assets close to
+// a real edge after realistic slippage + family-correct exits; not deleted (still fully
+// functional, still comparable), just no longer a live candidate for further tuning —
+// scripts/optimize.ts skips these by default, and the UI de-emphasizes them.
+export type StrategyStatus = "active" | "orphaned";
+
 export interface StrategyDefinition {
   id: string;
   name: string;
   description: string;
   family: StrategyFamily;
+  status: StrategyStatus;
+  orphanedReason?: string;
   paramSchema: StrategyParamSchema[];
   generateSignals: (candles: Candle[], params: Record<string, number>) => Signal[];
 }

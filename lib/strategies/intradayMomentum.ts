@@ -55,6 +55,7 @@ export const intradayMomentumStrategy: StrategyDefinition = {
   id: "intraday-momentum",
   name: "Intraday Momentum",
   family: "trend",
+  status: "active",
   description:
     "Buys when the price jumps up quickly, then sells if it drops too much or after a set number of hours.",
   paramSchema: [

@@ -40,6 +40,9 @@ export const rsiMeanReversionStrategy: StrategyDefinition = {
   id: "rsi-mean-reversion",
   name: "RSI Mean Reversion",
   family: "reversion",
+  status: "orphaned",
+  orphanedReason:
+    "-1.65 mean Sharpe, 10% of assets positive post-fix (literature/README.md round 2). Literature suggests RSI-as-momentum (not reversion) is the better-supported use of this signal — see literature/existing-strategies.md.",
   description:
     "Buys when the price looks oversold and likely to bounce back, sells once it looks overbought.",
   paramSchema: [

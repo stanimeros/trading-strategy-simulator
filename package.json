@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "download-data": "tsx scripts/download-data.ts",
-    "optimize": "tsx scripts/optimize.ts"
+    "optimize": "tsx scripts/optimize.ts",
+    "metaLabel": "tsx scripts/metaLabel.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

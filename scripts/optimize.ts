@@ -11,6 +11,11 @@ import { writeOptimizeCache, OptimizeMatrixEntry } from "@/lib/data/optimizeCach
 
 const INITIAL_CAPITAL = 1000;
 const FEE_PCT = 0.1;
+// Orphaned strategies (StrategyStatus, literature/README.md round 2) are skipped by
+// default — they're kept in the codebase for comparison, not as live tuning candidates.
+// Pass --all to re-check them anyway (e.g. after a change to the shared exit/cost model
+// that might affect every strategy, not just the active ones).
+const INCLUDE_ORPHANED = process.argv.includes("--all");
 
 async function main() {
   const matrix: OptimizeMatrixEntry[] = [];
@@ -54,7 +59,9 @@ async function main() {
     };
     matrix.push(entry);
 
-    for (const strategyId of STRATEGIES.map((s) => s.id)) {
+    const strategiesToRun = STRATEGIES.filter((s) => INCLUDE_ORPHANED || s.status === "active");
+
+    for (const strategyId of strategiesToRun.map((s) => s.id)) {
       const strategy = getStrategy(strategyId);
       if (!strategy) continue;
       console.log(`${asset.symbol}: optimizing ${strategy.name}…`);

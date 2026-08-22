@@ -23,6 +23,9 @@ export const smaCrossoverStrategy: StrategyDefinition = {
   id: "sma-crossover",
   name: "SMA Crossover",
   family: "trend",
+  status: "orphaned",
+  orphanedReason:
+    "Worst strategy in the set post-fix: -2.28 mean Sharpe, 5% of assets positive (literature/README.md round 2). A trailing stop didn't help, likely worsened it (literature/risk-exit-design.md).",
   description:
     "Buys when the recent average price rises above the longer-term average (a sign of an uptrend), and sells when that reverses.",
   paramSchema: [
