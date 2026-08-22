@@ -40,5 +40,3 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# cached candle history (regenerated from Binance, can be large)
-/.data/
