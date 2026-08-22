@@ -1,4 +1,4 @@
-import { Candle, Granularity } from "@/lib/types";
+import { Candle } from "@/lib/types";
 
 const BASE = "https://api.binance.com";
 
@@ -19,7 +19,6 @@ type RawKline = [number, string, string, string, string, string, ...unknown[]];
 // forward via startTime until we reach endTime.
 async function fetchKlines(
   symbol: string,
-  interval: string,
   startTime: number,
   endTime: number
 ): Promise<RawKline[]> {
@@ -27,7 +26,7 @@ async function fetchKlines(
   let cursor = startTime;
 
   while (cursor < endTime) {
-    const url = `${BASE}/api/v3/klines?symbol=${symbol}&interval=${interval}&startTime=${cursor}&endTime=${endTime}&limit=1000`;
+    const url = `${BASE}/api/v3/klines?symbol=${symbol}&interval=1h&startTime=${cursor}&endTime=${endTime}&limit=1000`;
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error(`Binance klines failed: ${res.status}`);
     const batch: RawKline[] = await res.json();
@@ -42,24 +41,13 @@ async function fetchKlines(
 
 export async function getBinanceHistoricalCandles(
   symbol: string,
-  days: number,
-  granularity: Granularity = "daily"
+  startTime: number,
+  endTime: number
 ): Promise<Candle[]> {
-  const interval = granularity === "hourly" ? "1h" : "1d";
-  const endTime = Date.now();
-  const startTime = endTime - days * 24 * 60 * 60 * 1000;
+  const raw = await fetchKlines(symbol, startTime, endTime);
 
-  const raw = await fetchKlines(symbol, interval, startTime, endTime);
-
-  return raw.map((k) => {
-    const openTime = k[0];
-    const close = Number(k[4]);
-    return {
-      date:
-        granularity === "daily"
-          ? new Date(openTime).toISOString().slice(0, 10)
-          : new Date(openTime).toISOString().slice(0, 16).replace("T", " "),
-      close,
-    };
-  });
+  return raw.map((k) => ({
+    date: new Date(k[0]).toISOString().slice(0, 16).replace("T", " "),
+    close: Number(k[4]),
+  }));
 }

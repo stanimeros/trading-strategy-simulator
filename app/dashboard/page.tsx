@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import EquityChart from "@/app/components/EquityChart";
-import { BacktestResult, Granularity, StrategyParamSchema } from "@/lib/types";
+import { BacktestResult, StrategyParamSchema } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -30,6 +30,16 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const MAX_RANGE_MS = 90 * DAY_MS;
+
+const FEE_PRESETS = [
+  { id: "binance", label: "Binance — 0.1% taker", value: 0.1 },
+  { id: "kucoin", label: "KuCoin — 0.1% taker", value: 0.1 },
+  { id: "custom", label: "Custom", value: null as number | null },
+];
+
 interface AssetOption {
   id: string;
   symbol: string;
@@ -43,17 +53,29 @@ interface StrategyOption {
   paramSchema: StrategyParamSchema[];
 }
 
+function toDatetimeLocal(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function DashboardPage() {
   const [assets, setAssets] = useState<AssetOption[]>([]);
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
 
   const [assetId, setAssetId] = useState("");
   const [strategyId, setStrategyId] = useState("");
-  const [days, setDays] = useState(30);
-  const [granularity, setGranularity] = useState<Granularity>("daily");
-  const [initialCapital, setInitialCapital] = useState(1000);
-  const [feePct, setFeePct] = useState(0.1);
   const [params, setParams] = useState<Record<string, number>>({});
+
+  const [periodMode, setPeriodMode] = useState<"range" | "random">("range");
+  const [startInput, setStartInput] = useState(() => toDatetimeLocal(Date.now() - 30 * DAY_MS));
+  const [endInput, setEndInput] = useState(() => toDatetimeLocal(Date.now()));
+  const [randomAmount, setRandomAmount] = useState(7);
+  const [randomUnit, setRandomUnit] = useState<"hours" | "days">("days");
+
+  const [initialCapital, setInitialCapital] = useState(1000);
+  const [feePresetId, setFeePresetId] = useState("binance");
+  const [customFeePct, setCustomFeePct] = useState(0.1);
 
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -80,6 +102,11 @@ export default function DashboardPage() {
     [strategies, strategyId]
   );
 
+  const feePct =
+    feePresetId === "custom"
+      ? customFeePct
+      : (FEE_PRESETS.find((f) => f.id === feePresetId)?.value ?? 0.1);
+
   function handleStrategyChange(id: string | null) {
     if (!id) return;
     setStrategyId(id);
@@ -89,7 +116,27 @@ export default function DashboardPage() {
     setParams(defaults);
   }
 
+  function randomizePeriod() {
+    const durationMs = Math.min(
+      MAX_RANGE_MS,
+      Math.max(HOUR_MS, randomAmount * (randomUnit === "hours" ? HOUR_MS : DAY_MS))
+    );
+    const now = Date.now();
+    const earliestStart = now - 365 * DAY_MS;
+    const latestStart = now - durationMs;
+    const start = earliestStart + Math.random() * Math.max(0, latestStart - earliestStart);
+    setStartInput(toDatetimeLocal(start));
+    setEndInput(toDatetimeLocal(start + durationMs));
+  }
+
   async function runBacktest() {
+    const startTime = new Date(startInput).getTime();
+    const endTime = new Date(endInput).getTime();
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime >= endTime) {
+      setError("Start must be before end.");
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setResult(null);
@@ -101,8 +148,8 @@ export default function DashboardPage() {
           assetId,
           strategyId,
           params,
-          days,
-          granularity,
+          startTime,
+          endTime,
           initialCapital,
           feePct,
         }),
@@ -126,7 +173,7 @@ export default function DashboardPage() {
             <Badge variant="secondary">paper trading — no real money</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Backtest simple strategies against real historical prices.
+            Backtest simple strategies against real hourly historical prices from Binance.
           </p>
         </header>
 
@@ -135,7 +182,7 @@ export default function DashboardPage() {
             <CardTitle>Configuration</CardTitle>
             <CardDescription>Pick an asset and strategy, tune the parameters, then run.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Asset</Label>
@@ -177,43 +224,6 @@ export default function DashboardPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label>Candle size</Label>
-                <Select
-                  value={granularity}
-                  onValueChange={(v) => {
-                    if (!v) return;
-                    const g = v as Granularity;
-                    setGranularity(g);
-                    if (g === "hourly") setDays((d) => Math.min(90, Math.max(2, d)));
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue>
-                      {(value: string) => (value === "hourly" ? "Hourly" : "Daily")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="daily">Daily</SelectItem>
-                    <SelectItem value="hourly">Hourly (max 90 days)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label>Backtest period (days)</Label>
-                <Input
-                  type="number"
-                  min={granularity === "hourly" ? 2 : 7}
-                  max={90}
-                  value={days}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setDays(granularity === "hourly" ? Math.min(90, Math.max(2, v)) : v);
-                  }}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
                 <Label>Initial capital ($)</Label>
                 <Input
                   type="number"
@@ -224,15 +234,35 @@ export default function DashboardPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label>Fee per trade (%)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.05}
-                  value={feePct}
-                  onChange={(e) => setFeePct(Number(e.target.value))}
-                />
+                <Label>Trading fee</Label>
+                <Select value={feePresetId} onValueChange={(v) => v && setFeePresetId(v)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue>
+                      {(value: string) => FEE_PRESETS.find((f) => f.id === value)?.label ?? value}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FEE_PRESETS.map((f) => (
+                      <SelectItem key={f.id} value={f.id}>
+                        {f.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+
+              {feePresetId === "custom" && (
+                <div className="flex flex-col gap-1.5">
+                  <Label>Custom fee (%)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={customFeePct}
+                    onChange={(e) => setCustomFeePct(Number(e.target.value))}
+                  />
+                </div>
+              )}
 
               {selectedStrategy?.paramSchema.map((schema) => (
                 <div key={schema.key} className="flex flex-col gap-1.5">
@@ -249,6 +279,78 @@ export default function DashboardPage() {
                   />
                 </div>
               ))}
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <Label>Backtest period (hourly candles, max 90 days wide)</Label>
+                <div className="flex gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={periodMode === "range" ? "secondary" : "ghost"}
+                    onClick={() => setPeriodMode("range")}
+                  >
+                    Fixed range
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={periodMode === "random" ? "secondary" : "ghost"}
+                    onClick={() => setPeriodMode("random")}
+                  >
+                    Random window
+                  </Button>
+                </div>
+              </div>
+
+              {periodMode === "random" && (
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="text-xs text-muted-foreground">Duration</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      className="w-24"
+                      value={randomAmount}
+                      onChange={(e) => setRandomAmount(Number(e.target.value))}
+                    />
+                  </div>
+                  <Select value={randomUnit} onValueChange={(v) => v && setRandomUnit(v as "hours" | "days")}>
+                    <SelectTrigger className="w-28">
+                      <SelectValue>
+                        {(value: string) => (value === "hours" ? "Hours" : "Days")}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="hours">Hours</SelectItem>
+                      <SelectItem value="days">Days</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" onClick={randomizePeriod}>
+                    Randomize
+                  </Button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs text-muted-foreground">Start</Label>
+                  <Input
+                    type="datetime-local"
+                    value={startInput}
+                    onChange={(e) => setStartInput(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs text-muted-foreground">End</Label>
+                  <Input
+                    type="datetime-local"
+                    value={endInput}
+                    onChange={(e) => setEndInput(e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
 
             {selectedStrategy && (

@@ -1,9 +1,9 @@
-import { Candle, Granularity } from "@/lib/types";
 import { getBinanceCurrentPrice, getBinanceHistoricalCandles } from "@/lib/data/binance";
 import { getAsset } from "@/lib/data/assets";
+import { Candle } from "@/lib/types";
 
 const PRICE_TTL_MS = 60_000; // current price moves fast
-const HISTORY_TTL_MS = 5 * 60_000; // daily candles barely change within a session
+const HISTORY_TTL_MS = 5 * 60_000; // hourly candles barely change within a session
 
 const cache = new Map<string, { expires: number; data: unknown }>();
 
@@ -25,12 +25,12 @@ export async function getCurrentPrice(assetId: string): Promise<number> {
 
 export async function getHistoricalCandles(
   assetId: string,
-  days: number,
-  granularity: Granularity = "daily"
+  startTime: number,
+  endTime: number
 ): Promise<Candle[]> {
   const asset = getAsset(assetId);
   if (!asset) throw new Error(`Unknown asset: ${assetId}`);
-  return cached(`history:${assetId}:${days}:${granularity}`, HISTORY_TTL_MS, () =>
-    getBinanceHistoricalCandles(asset.binanceSymbol, days, granularity)
+  return cached(`history:${assetId}:${startTime}:${endTime}`, HISTORY_TTL_MS, () =>
+    getBinanceHistoricalCandles(asset.binanceSymbol, startTime, endTime)
   );
 }

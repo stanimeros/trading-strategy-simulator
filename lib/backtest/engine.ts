@@ -1,12 +1,4 @@
-import {
-  AssetDefinition,
-  BacktestResult,
-  Candle,
-  Granularity,
-  Signal,
-  Trade,
-  Transaction,
-} from "@/lib/types";
+import { AssetDefinition, BacktestResult, Candle, Signal, Trade, Transaction } from "@/lib/types";
 
 export interface BacktestOptions {
   asset: AssetDefinition;
@@ -17,11 +9,10 @@ export interface BacktestOptions {
   signals: Signal[];
   initialCapital: number;
   feePct: number; // e.g. 0.1 for 0.1% per trade
-  granularity?: Granularity;
 }
 
 export function runBacktest(opts: BacktestOptions): BacktestResult {
-  const { candles, signals, initialCapital, feePct, granularity = "daily" } = opts;
+  const { candles, signals, initialCapital, feePct } = opts;
 
   let cash = initialCapital;
   let units = 0; // amount of the asset held
@@ -108,9 +99,8 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   const variance =
     periodReturns.reduce((a, b) => a + (b - meanReturn) ** 2, 0) / (periodReturns.length || 1);
   const stdDev = Math.sqrt(variance);
-  // Annualize using the number of bars per year for this candle granularity.
-  const barsPerYear = granularity === "hourly" ? 365 * 24 : 365;
-  const sharpeRatio = stdDev > 0 ? (meanReturn / stdDev) * Math.sqrt(barsPerYear) : 0;
+  // Annualize assuming hourly bars (365 * 24 bars per year) — the only granularity this app uses.
+  const sharpeRatio = stdDev > 0 ? (meanReturn / stdDev) * Math.sqrt(365 * 24) : 0;
 
   const winningTrades = trades.filter((t) => t.pnl > 0).length;
   const winRate = trades.length > 0 ? (winningTrades / trades.length) * 100 : 0;
@@ -120,7 +110,6 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     strategyId: opts.strategyId,
     strategyName: opts.strategyName,
     params: opts.params,
-    granularity,
     initialCapital,
     finalBalance,
     totalReturnPct,

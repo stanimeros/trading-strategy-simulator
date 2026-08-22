@@ -49,14 +49,11 @@ export interface Transaction {
   price: number;
 }
 
-export type Granularity = "daily" | "hourly";
-
 export interface BacktestResult {
   asset: AssetDefinition;
   strategyId: string;
   strategyName: string;
   params: Record<string, number>;
-  granularity: Granularity;
   initialCapital: number;
   finalBalance: number;
   totalReturnPct: number;

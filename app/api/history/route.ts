@@ -4,8 +4,10 @@ import { getCurrentPrice, getHistoricalCandles } from "@/lib/data/market";
 
 export async function GET(req: NextRequest) {
   const assetId = req.nextUrl.searchParams.get("asset") ?? "";
-  const days = Number(req.nextUrl.searchParams.get("days") ?? "30");
-  const granularity = req.nextUrl.searchParams.get("granularity") === "hourly" ? "hourly" : "daily";
+  const now = Date.now();
+  const endTime = Number(req.nextUrl.searchParams.get("endTime")) || now;
+  const startTime =
+    Number(req.nextUrl.searchParams.get("startTime")) || endTime - 30 * 24 * 60 * 60 * 1000;
 
   const asset = getAsset(assetId);
   if (!asset) {
@@ -14,7 +16,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const [candles, currentPrice] = await Promise.all([
-      getHistoricalCandles(assetId, days, granularity),
+      getHistoricalCandles(assetId, startTime, endTime),
       getCurrentPrice(assetId),
     ]);
     return NextResponse.json({ asset, candles, currentPrice });
