@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ASSETS, getAsset } from "@/lib/data/assets";
 import { getHistoricalCandles, peekFullHistoryCache } from "@/lib/data/market";
 import { STRATEGIES, getStrategy } from "@/lib/strategies";
-import { optimizeStrategy, OptimizeResult } from "@/lib/backtest/optimize";
+import { optimizeStrategy } from "@/lib/backtest/optimize";
 import { splitCandles } from "@/lib/backtest/split";
 import { fullHistoryWindow } from "@/lib/time";
 import { readOptimizeCache, writeOptimizeCache, OptimizeMatrixEntry } from "@/lib/data/optimizeCache";
@@ -95,7 +95,18 @@ export async function POST(req: NextRequest) {
                 }
               : null;
 
-          const results: OptimizeResult[] = [];
+          // Pushed now (results filled in as they complete) and mutated in place below, so
+          // every write to disk reflects exactly what's finished so far — a mid-run refresh
+          // loses at most the one result currently being computed, not the whole run.
+          const entry: OptimizeMatrixEntry = {
+            assetId: asset.id,
+            assetSymbol: asset.symbol,
+            assetName: asset.name,
+            splitRanges,
+            results: [],
+          };
+          matrix.push(entry);
+
           for (const strategyId of resolvedStrategyIds) {
             const strategy = getStrategy(strategyId);
             if (!strategy) continue;
@@ -106,7 +117,8 @@ export async function POST(req: NextRequest) {
 
             const result = optimizeStrategy(asset, strategy, candles, resolvedCapital, resolvedFee);
             if (result) {
-              results.push(result);
+              entry.results.push(result);
+              writeOptimizeCache(matrix, Date.now());
               await send({
                 type: "result",
                 assetId: asset.id,
@@ -121,17 +133,8 @@ export async function POST(req: NextRequest) {
               });
             }
           }
-
-          matrix.push({
-            assetId: asset.id,
-            assetSymbol: asset.symbol,
-            assetName: asset.name,
-            splitRanges,
-            results,
-          });
         }
 
-        writeOptimizeCache(matrix, Date.now());
         await send({ type: "done", matrix });
       } catch (err) {
         await send({
