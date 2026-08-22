@@ -75,9 +75,8 @@ export default function DataPage() {
             <Badge variant="secondary">1 of 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Fetches each coin&apos;s full hourly price history since 2020 from Binance and caches
-            it to disk. First download per coin takes ~20-30 seconds; after that it&apos;s
-            instant, even across server restarts.
+            Download each coin&apos;s hourly price history since 2020. It takes about 20-30
+            seconds per coin the first time, then loads instantly after that.
           </p>
         </header>
 

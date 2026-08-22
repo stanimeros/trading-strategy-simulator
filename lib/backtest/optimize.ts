@@ -1,6 +1,6 @@
 import { AssetDefinition, Candle, StrategyDefinition } from "@/lib/types";
 import { runBacktest } from "@/lib/backtest/engine";
-import { CandleSplit, splitCandles, walkForwardFolds } from "@/lib/backtest/split";
+import { CandleSplit, splitCandles } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
 import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
 import { chunkCandlesByDuration } from "@/lib/backtest/chunk";
@@ -15,13 +15,6 @@ export interface SplitPerformance {
   numTrades: number;
 }
 
-export interface FoldSummary {
-  label: string;
-  totalReturnPct: number;
-  sharpeRatio: number;
-  numTrades: number;
-}
-
 export interface OptimizeResult {
   strategyId: string;
   strategyName: string;
@@ -29,9 +22,6 @@ export interface OptimizeResult {
   train: SplitPerformance;
   validation: SplitPerformance;
   test: SplitPerformance;
-  folds: FoldSummary[];
-  fullStats: Stats;
-  sharpeStats: Stats;
   weeklyStats: Stats;
   biweeklyStats: Stats;
   monthlyStats: Stats;
@@ -111,8 +101,7 @@ interface SearchResult {
 // VALIDATION (data the search never saw) and whichever one generalizes best there wins —
 // not just whichever scored highest on train — since that's what keeps the pick from
 // being a train-set fluke. TEST is only ever touched once, at the very end, for an honest
-// read on out-of-sample performance. Used for both the primary split and each
-// walk-forward fold — each call is a fully independent, self-contained search.
+// read on out-of-sample performance.
 function searchBestParams(
   asset: AssetDefinition,
   strategy: StrategyDefinition,
@@ -166,54 +155,22 @@ function searchBestParams(
   return { bestParams: best.params, train: best.result, validation: bestValidation, test: testResult };
 }
 
-// Runs the full search independently on the primary split (train<2024, validation=2024,
-// test=2025+) AND on `lookbackYears` earlier walk-forward folds (each shifted back one
-// calendar year, same shape) — every fold is its own self-contained experiment, so there's
-// no leakage between them. The primary fold's params are what's reported as "the" config
-// to use going forward; the walk-forward folds exist purely to show whether that
-// methodology holds up across multiple independent years rather than being lucky on one.
-// fullStats/sharpeStats pool one data point per fold; weekly/biweekly/monthly stats pool
-// every chunk from every fold (using each fold's own params on its own test data) for a
-// much larger sample of the actual distribution of outcomes, not just its average.
+// Searches once on train<2024 / validation=2024 / test=2025+ to pick "the" config, then
+// chunks the test window into weekly/biweekly/monthly pieces to show the distribution of
+// outcomes (not just its average) over that same held-out period.
 export function optimizeStrategy(
   asset: AssetDefinition,
   strategy: StrategyDefinition,
   allCandles: Candle[],
   initialCapital: number,
-  feePct: number,
-  lookbackYears = 3
+  feePct: number
 ): OptimizeResult | null {
-  const primarySplit = splitCandles(allCandles);
-  const primary = searchBestParams(asset, strategy, primarySplit, initialCapital, feePct);
+  const split = splitCandles(allCandles);
+  const primary = searchBestParams(asset, strategy, split, initialCapital, feePct);
   if (!primary) return null;
 
-  const historicalFolds = walkForwardFolds(allCandles, lookbackYears)
-    .map((f) => ({
-      label: f.label,
-      testCandles: f.split.test,
-      result: searchBestParams(asset, strategy, f.split, initialCapital, feePct),
-    }))
-    .filter((f): f is typeof f & { result: SearchResult } => f.result !== null);
-
-  const allFolds = [
-    { label: "2025+", testCandles: primarySplit.test, result: primary },
-    ...historicalFolds,
-  ];
-
-  const folds: FoldSummary[] = allFolds.map((f) => ({
-    label: f.label,
-    totalReturnPct: f.result.test.totalReturnPct,
-    sharpeRatio: f.result.test.sharpeRatio,
-    numTrades: f.result.test.numTrades,
-  }));
-
-  const fullStats = computeStats(folds.map((f) => f.totalReturnPct));
-  const sharpeStats = computeStats(folds.map((f) => f.sharpeRatio));
-
   const pool = (durationMs: number) =>
-    allFolds.flatMap((f) =>
-      chunkReturns(asset, strategy, f.testCandles, f.result.bestParams, initialCapital, feePct, durationMs)
-    );
+    chunkReturns(asset, strategy, split.test, primary.bestParams, initialCapital, feePct, durationMs);
 
   return {
     strategyId: strategy.id,
@@ -222,9 +179,6 @@ export function optimizeStrategy(
     train: toPerf(primary.train),
     validation: toPerf(primary.validation),
     test: toPerf(primary.test),
-    folds,
-    fullStats,
-    sharpeStats,
     weeklyStats: computeStats(pool(7 * DAY_MS)),
     biweeklyStats: computeStats(pool(14 * DAY_MS)),
     monthlyStats: computeStats(pool(30 * DAY_MS)),

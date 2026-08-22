@@ -230,8 +230,8 @@ function SimulatorInner() {
               <Badge variant="secondary">3 of 3</Badge>
             </div>
             <p className="text-sm text-muted-foreground max-w-3xl">
-              Apply a strategy and try it on random windows within the 2025+ test period — data
-              never used while picking parameters — to see the actual equity curve and trade log.
+              Run a strategy on unseen data (from 2025 onward) and see how it would have
+              performed, with a full equity curve and trade log.
             </p>
             <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
               ← Back to optimizer
@@ -264,7 +264,7 @@ function SimulatorInner() {
             )}
             {preloadStatus === "missing" && (
               <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
-                Not downloaded — go to Data step
+                No data yet — go to Data step
               </Link>
             )}
           </div>
@@ -341,7 +341,7 @@ function SimulatorInner() {
             </div>
 
             <div className="space-y-2 border-t border-border pt-4">
-              <Label>Test window (bounded to 2025 onward — held out during optimization)</Label>
+              <Label>Test window (2025 onward — not used when optimizing)</Label>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1.5">
                   <Label className="text-xs text-muted-foreground">Duration</Label>
@@ -401,7 +401,7 @@ function SimulatorInner() {
             </Button>
             {preloadStatus === "missing" && (
               <p className="text-xs text-muted-foreground">
-                This asset&apos;s data hasn&apos;t been downloaded yet —{" "}
+                This coin&apos;s data isn&apos;t downloaded yet —{" "}
                 <Link href="/data" className="text-primary underline underline-offset-2">
                   go to the Data step
                 </Link>

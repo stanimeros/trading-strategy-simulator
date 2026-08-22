@@ -35,7 +35,7 @@ export const rsiMeanReversionStrategy: StrategyDefinition = {
   id: "rsi-mean-reversion",
   name: "RSI Mean Reversion",
   description:
-    "Buys when RSI signals oversold, sells when it signals overbought or after the max hold time — whichever comes first.",
+    "Buys when the price looks oversold and likely to bounce back, sells once it looks overbought.",
   paramSchema: [
     { key: "period", label: "RSI period (hours)", min: 2, max: 24, step: 1, default: 6 },
     { key: "oversold", label: "Oversold threshold", min: 5, max: 45, step: 1, default: 30 },

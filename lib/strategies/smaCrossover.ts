@@ -41,7 +41,7 @@ export const smaCrossoverStrategy: StrategyDefinition = {
   id: "sma-crossover",
   name: "SMA Crossover",
   description:
-    "Buys when the short moving average crosses above the long one, sells on the opposite cross or after the max hold time — whichever comes first.",
+    "Buys when the recent average price rises above the longer-term average (a sign of an uptrend), and sells when that reverses.",
   paramSchema: [
     { key: "shortPeriod", label: "Short MA period (hours)", min: 1, max: 24, step: 1, default: 3 },
     { key: "longPeriod", label: "Long MA period (hours)", min: 2, max: 48, step: 1, default: 12 },

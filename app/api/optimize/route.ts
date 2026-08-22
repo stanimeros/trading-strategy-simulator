@@ -59,17 +59,17 @@ export async function POST(req: NextRequest) {
           if (!asset) continue;
 
           if (peekFullHistoryCache(assetId)) {
-            await send({ type: "log", message: `${asset.symbol}: history already cached.` });
+            await send({ type: "status", message: `${asset.symbol}: history already cached.` });
           } else {
             await send({
-              type: "log",
+              type: "status",
               message: `${asset.symbol}: no cached history, downloading since 2020 from Binance…`,
             });
           }
 
           const candles = await getHistoricalCandles(assetId, start, end);
           await send({
-            type: "log",
+            type: "status",
             message: `${asset.symbol}: ${candles.length.toLocaleString()} hourly candles ready.`,
           });
 
@@ -97,20 +97,23 @@ export async function POST(req: NextRequest) {
             const strategy = getStrategy(strategyId);
             if (!strategy) continue;
             await send({
-              type: "log",
-              message: `${asset.symbol}: optimizing ${strategy.name} (primary split + walk-forward folds)…`,
+              type: "status",
+              message: `${asset.symbol}: optimizing ${strategy.name} (train/validation/test split)…`,
             });
 
             const result = optimizeStrategy(asset, strategy, candles, resolvedCapital, resolvedFee);
             if (result) {
               results.push(result);
               await send({
-                type: "log",
-                message: `${asset.symbol}: ${strategy.name} → ${result.folds.length} folds, mean test return ${result.fullStats.mean.toFixed(1)}% (median ${result.fullStats.median.toFixed(1)}%)`,
+                type: "result",
+                assetId: asset.id,
+                assetSymbol: asset.symbol,
+                assetName: asset.name,
+                result,
               });
             } else {
               await send({
-                type: "log",
+                type: "status",
                 message: `${asset.symbol}: ${strategy.name} skipped — not enough data for a train/validation/test split.`,
               });
             }

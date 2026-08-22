@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
@@ -23,13 +23,6 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 
-interface AssetMatrixRow {
-  assetId: string;
-  assetSymbol: string;
-  assetName: string;
-  results: OptimizeResult[];
-}
-
 interface StrategyOption {
   id: string;
   name: string;
@@ -45,7 +38,7 @@ interface FlatRow extends OptimizeResult {
 
 // Bump the version suffix whenever OptimizeResult's shape changes, so a stale cached
 // result from an older schema is ignored instead of crashing the page on load.
-const STORAGE_KEY = "optimize:lastResult:v2";
+const STORAGE_KEY = "optimize:lastResult:v5";
 
 function formatParams(params: Record<string, number>): string {
   const entries = Object.entries(params);
@@ -62,32 +55,71 @@ function formatRelativeTime(ms: number): string {
   return new Date(ms).toLocaleString();
 }
 
-function StatsCell({ stats, digits = 1 }: { stats: Stats; digits?: number }) {
+// Compact: one headline number (the mean — for the pooled week/2wk/month stats, most
+// individual periods have zero trades and thus exactly 0% return, which pulls the
+// median to 0 and makes it uninformative on its own; the mean reflects the actual
+// distribution) plus how often it came out positive. Full mean/median/min/max/n lives
+// in the expanded detail, not crammed into every row.
+function CompactStat({ stats, digits = 1 }: { stats: Stats; digits?: number }) {
   if (stats.count === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="whitespace-nowrap">
       <span className={stats.mean >= 0 ? "text-green-500" : "text-red-500"}>
-        μ {stats.mean.toFixed(digits)}%
+        {stats.mean.toFixed(digits)}%
       </span>
-      <div className="text-muted-foreground text-[11px]">
-        med {stats.median.toFixed(digits)}% · [{stats.min.toFixed(digits)}%, {stats.max.toFixed(digits)}%] · n={stats.count}
-      </div>
+      <span className="text-muted-foreground text-[11px]"> · {stats.positivePct.toFixed(0)}% positive</span>
     </div>
+  );
+}
+
+function Signed({ value, digits = 1 }: { value: number; digits?: number }) {
+  return <span className={value >= 0 ? "text-green-500" : "text-red-500"}>{value.toFixed(digits)}%</span>;
+}
+
+function StatsRow({ label, stats, digits = 1 }: { label: string; stats: Stats; digits?: number }) {
+  if (stats.count === 0) {
+    return (
+      <TableRow>
+        <TableCell className="text-xs font-medium">{label}</TableCell>
+        <TableCell colSpan={6} className="text-xs text-muted-foreground">
+          not enough data
+        </TableCell>
+      </TableRow>
+    );
+  }
+  return (
+    <TableRow>
+      <TableCell className="text-xs font-medium whitespace-nowrap">{label}</TableCell>
+      <TableCell className="text-xs">
+        <Signed value={stats.mean} digits={digits} />
+      </TableCell>
+      <TableCell className="text-xs">
+        <Signed value={stats.median} digits={digits} />
+      </TableCell>
+      <TableCell className="text-xs">
+        <Signed value={stats.min} digits={digits} />
+      </TableCell>
+      <TableCell className="text-xs">
+        <Signed value={stats.max} digits={digits} />
+      </TableCell>
+      <TableCell className={`text-xs ${stats.positivePct >= 50 ? "text-green-500" : "text-red-500"}`}>
+        {stats.positivePct.toFixed(0)}%
+      </TableCell>
+      <TableCell className="text-xs text-muted-foreground">{stats.count}</TableCell>
+    </TableRow>
   );
 }
 
 // Restores the last completed run from this browser so a page refresh doesn't force
 // re-running the whole optimization (results are cheap to recompute server-side, but
 // there's no reason to make you wait again just because you reloaded the tab).
-function loadStoredResult(): { matrix: AssetMatrixRow[]; savedAt: number } | null {
+function loadStoredRows(): { rows: FlatRow[]; savedAt: number } | null {
   if (typeof window === "undefined") return null;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) return null;
-    const parsed = JSON.parse(saved) as { matrix: AssetMatrixRow[]; savedAt: number };
-    const looksValid = parsed.matrix.every((asset) =>
-      asset.results.every((r) => typeof r.sharpeStats?.mean === "number")
-    );
+    const parsed = JSON.parse(saved) as { rows: FlatRow[]; savedAt: number };
+    const looksValid = parsed.rows.every((r) => typeof r.test?.sharpeRatio === "number");
     return looksValid ? parsed : null;
   } catch {
     return null;
@@ -96,16 +128,16 @@ function loadStoredResult(): { matrix: AssetMatrixRow[]; savedAt: number } | nul
 
 export default function OptimizePage() {
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
-  // Must start null on both server and client — the very first client render happens
+  // Must start empty on both server and client — the very first client render happens
   // during hydration and has to match the server's HTML exactly. localStorage is only
   // readable client-side, so populating it here directly (even via a lazy initializer)
   // would make that first render diverge from the server and trigger a hydration error.
-  const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(null);
+  const [rows, setRows] = useState<FlatRow[]>([]);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [log, setLog] = useState<string[]>([]);
-  const logEndRef = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     fetch("/api/assets")
@@ -115,23 +147,20 @@ export default function OptimizePage() {
 
   // Populated after mount (post-hydration), not during initial render — see note above.
   useEffect(() => {
-    const stored = loadStoredResult();
+    const stored = loadStoredRows();
     if (!stored) return;
     Promise.resolve().then(() => {
-      setMatrix(stored.matrix);
+      setRows(stored.rows);
       setSavedAt(stored.savedAt);
     });
   }, []);
 
-  useEffect(() => {
-    logEndRef.current?.scrollIntoView({ block: "nearest" });
-  }, [log]);
-
   async function runOptimization() {
     setLoading(true);
     setError(null);
-    setMatrix(null);
-    setLog(["Starting optimization…"]);
+    setRows([]);
+    setExpanded(new Set());
+    setStatus("Starting optimization…");
     try {
       const res = await fetch("/api/optimize", {
         method: "POST",
@@ -143,6 +172,7 @@ export default function OptimizePage() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let finalRows: FlatRow[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
@@ -154,17 +184,25 @@ export default function OptimizePage() {
         for (const line of lines) {
           if (!line.trim()) continue;
           const event = JSON.parse(line);
-          if (event.type === "log") {
-            setLog((l) => [...l, event.message]);
+          if (event.type === "status") {
+            setStatus(event.message);
+          } else if (event.type === "result") {
+            const row: FlatRow = {
+              ...event.result,
+              assetId: event.assetId,
+              assetSymbol: event.assetSymbol,
+              assetName: event.assetName,
+            };
+            setRows((r) => {
+              finalRows = [...r, row];
+              return finalRows;
+            });
           } else if (event.type === "done") {
-            setMatrix(event.matrix);
+            setStatus(null);
             const now = Date.now();
             setSavedAt(now);
             try {
-              localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify({ matrix: event.matrix, savedAt: now })
-              );
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows: finalRows, savedAt: now }));
             } catch {
               // storage full or unavailable — results still show for this session
             }
@@ -189,39 +227,31 @@ export default function OptimizePage() {
     return `/simulator?${search.toString()}`;
   }
 
-  const flatRows: FlatRow[] = (matrix ?? []).flatMap((asset) =>
-    asset.results.map((r) => ({
-      ...r,
-      assetId: asset.assetId,
-      assetSymbol: asset.assetSymbol,
-      assetName: asset.assetName,
-    }))
-  );
-  const sortedRows = [...flatRows].sort((a, b) => b.sharpeStats.mean - a.sharpeStats.mean);
+  function toggleExpanded(key: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
   const best = sortedRows[0];
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
-      <div className="max-w-[1600px] mx-auto space-y-6">
+      <div className="max-w-[1400px] mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold">Step 2 — Optimize</h1>
             <Badge variant="secondary">2 of 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            For every coin and every strategy: grid-searches parameters on 2020-2023 (train) for
-            broad coverage, then refines the best candidates with Variable Neighborhood Search —
-            annealed local search that widens how many parameters it perturbs at once whenever it
-            gets stuck, to escape local optima a single technique would settle for. Every
-            candidate this produces is re-evaluated on 2024 (validation) and whichever one
-            generalizes best there wins — not just whatever won on train, that&apos;s how
-            overfitting sneaks in. That whole search then repeats independently on 3 earlier
-            walk-forward folds (each shifted back one calendar year, same train/validation/test
-            shape) — so instead of one test-period number, every stat below pools results across
-            all folds: <strong>full</strong> and <strong>Sharpe</strong> pool one data point per
-            fold (so ~4 folds), <strong>week/2wk/month</strong> pool every chunk from every fold
-            (hundreds of data points) — giving mean, median, min, and max instead of a single
-            number that could just be one lucky (or unlucky) fold.
+            For every coin and every strategy, this tries out many parameter settings on older
+            data, picks the best one using a separate validation period it wasn&apos;t chosen on,
+            then reports how that pick performs on the most recent data — never touched during
+            the search.
           </p>
           <div className="flex gap-3 pt-1">
             <Link href="/data" className="text-xs text-primary underline underline-offset-2">
@@ -230,20 +260,21 @@ export default function OptimizePage() {
           </div>
         </header>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Strategies</CardTitle>
-            <CardDescription>What each one is actually doing.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
+        <div>
+          <h2 className="text-sm font-medium mb-2">Strategies — what each one is doing</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {strategies.map((s) => (
-              <p key={s.id} className="text-xs">
-                <span className="font-medium">{s.name}:</span>{" "}
-                <span className="text-muted-foreground">{s.description}</span>
-              </p>
+              <Card key={s.id}>
+                <CardHeader>
+                  <CardTitle className="text-sm">{s.name}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground">{s.description}</p>
+                </CardContent>
+              </Card>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         <Card>
           <CardHeader>
@@ -251,12 +282,10 @@ export default function OptimizePage() {
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
-              It&apos;s return adjusted for how bumpy the ride was to get it — a strategy that makes
-              5% smoothly has a higher Sharpe than one that makes 5% by swinging wildly up and
-              down. Above 1 is generally considered good, above 2 very good, negative means it
-              lost money on a risk-adjusted basis. For casual use, the return stats (full,
-              week/2wk/month) probably matter more day-to-day — Sharpe is most useful for
-              comparing two strategies that have similar returns but very different volatility.
+              Return adjusted for how bumpy the ride was — a strategy that makes 5% smoothly beats
+              one that makes 5% with wild swings. Higher is better: above 1 is good, above 2 is
+              great, negative means it lost money once you account for the risk taken. It&apos;s
+              most useful when comparing two strategies with similar returns.
             </p>
           </CardContent>
         </Card>
@@ -267,9 +296,8 @@ export default function OptimizePage() {
               {loading ? "Optimizing…" : "Run optimization across all coins & strategies"}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Auto-downloads any coin that isn&apos;t cached yet (~20-30s per coin); cached on
-              disk after that. Runs the primary split plus 3 walk-forward folds per
-              coin/strategy, so a full matrix can take a few minutes.
+              Downloads any coin data that&apos;s missing (~20-30s each), then runs quickly —
+              results are saved in this browser, so you only wait once.
             </p>
           </CardContent>
           {error && (
@@ -279,33 +307,19 @@ export default function OptimizePage() {
           )}
         </Card>
 
-        {(loading || (log.length > 0 && !matrix)) && (
+        {(loading || rows.length > 0) && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Optimizing…</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="max-h-64 overflow-y-auto rounded-md bg-muted/30 p-3 font-mono text-xs space-y-0.5">
-                {log.map((line, i) => (
-                  <div key={i} className="text-muted-foreground">
-                    {line}
-                  </div>
-                ))}
-                <div ref={logEndRef} />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {matrix && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">{sortedRows.length} coin/strategy results</CardTitle>
+              <CardTitle className="text-sm">
+                {loading
+                  ? `Optimizing… (${sortedRows.length} done so far)`
+                  : `${sortedRows.length} coin/strategy results`}
+              </CardTitle>
               <CardDescription>
-                Every coin and strategy in one table, sorted by mean Sharpe across folds — the
-                unbiased, out-of-sample score. μ = mean, med = median, [min, max], n = sample
-                size.
-                {savedAt && (
+                {status && loading && <span className="block">{status}</span>}
+                Sorted by test-period Sharpe ratio. Click a row to see the full breakdown and best
+                parameters.
+                {savedAt && !loading && (
                   <span className="block pt-1 text-muted-foreground">
                     Results from {formatRelativeTime(savedAt)} — saved in this browser, survives a
                     refresh.
@@ -319,90 +333,122 @@ export default function OptimizePage() {
                   <TableRow>
                     <TableHead>Coin</TableHead>
                     <TableHead>Strategy</TableHead>
-                    <TableHead>Train (primary)</TableHead>
-                    <TableHead>Val (primary)</TableHead>
-                    <TableHead>Full return (across folds)</TableHead>
-                    <TableHead>Sharpe (across folds)</TableHead>
-                    <TableHead>Avg/week (pooled)</TableHead>
-                    <TableHead>Avg/2wk (pooled)</TableHead>
-                    <TableHead>Avg/month (pooled)</TableHead>
-                    <TableHead>Best params (primary)</TableHead>
+                    <TableHead>Full return</TableHead>
+                    <TableHead>Sharpe</TableHead>
+                    <TableHead>Avg week</TableHead>
+                    <TableHead>Avg month</TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {sortedRows.map((r) => {
-                    const overfit = r.train.totalReturnPct > 20 && r.fullStats.mean < 0;
+                    const key = `${r.assetId}-${r.strategyId}`;
+                    const isExpanded = expanded.has(key);
+                    const overfit = r.train.totalReturnPct > 20 && r.test.totalReturnPct < 0;
                     return (
-                      <TableRow
-                        key={`${r.assetId}-${r.strategyId}`}
-                        className={r === best ? "bg-muted" : ""}
-                      >
-                        <TableCell className="whitespace-nowrap font-medium">
-                          {r.assetSymbol}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5 whitespace-nowrap">
-                            {r.strategyName}
-                            {r === best && (
-                              <Badge
-                                variant="outline"
-                                className="border-green-500/40 text-green-500"
-                              >
-                                best fit
-                              </Badge>
-                            )}
-                            {overfit && (
-                              <Badge
-                                variant="outline"
-                                className="border-yellow-500/40 text-yellow-500"
-                              >
-                                overfit
-                              </Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell
-                          className={
-                            r.train.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                          }
+                      <Fragment key={key}>
+                        <TableRow
+                          onClick={() => toggleExpanded(key)}
+                          aria-selected={isExpanded}
+                          className={`cursor-pointer ${r === best ? "bg-muted" : ""}`}
                         >
-                          {r.train.totalReturnPct.toFixed(1)}%
-                        </TableCell>
-                        <TableCell
-                          className={
-                            r.validation.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                          }
-                        >
-                          {r.validation.totalReturnPct.toFixed(1)}%
-                        </TableCell>
-                        <TableCell>
-                          <StatsCell stats={r.fullStats} />
-                        </TableCell>
-                        <TableCell>
-                          <StatsCell stats={r.sharpeStats} digits={2} />
-                        </TableCell>
-                        <TableCell>
-                          <StatsCell stats={r.weeklyStats} digits={2} />
-                        </TableCell>
-                        <TableCell>
-                          <StatsCell stats={r.biweeklyStats} digits={2} />
-                        </TableCell>
-                        <TableCell>
-                          <StatsCell stats={r.monthlyStats} digits={2} />
-                        </TableCell>
-                        <TableCell className="font-mono text-xs whitespace-nowrap">
-                          {formatParams(r.bestParams)}
-                        </TableCell>
-                        <TableCell>
-                          <Link
-                            href={applyToSimulatorHref(r.assetId, r)}
-                            className="text-xs text-primary underline underline-offset-2 whitespace-nowrap"
-                          >
-                            Apply in Simulator →
-                          </Link>
-                        </TableCell>
-                      </TableRow>
+                          <TableCell className="whitespace-nowrap font-medium">
+                            {r.assetSymbol}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                              {r.strategyName}
+                              {r === best && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-green-500/40 text-green-500"
+                                >
+                                  best fit
+                                </Badge>
+                              )}
+                              {overfit && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-yellow-500/40 text-yellow-500"
+                                >
+                                  overfit
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Signed value={r.test.totalReturnPct} />
+                          </TableCell>
+                          <TableCell>
+                            <span className={r.test.sharpeRatio >= 0 ? "text-green-500" : "text-red-500"}>
+                              {r.test.sharpeRatio.toFixed(2)}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <CompactStat stats={r.weeklyStats} digits={2} />
+                          </TableCell>
+                          <TableCell>
+                            <CompactStat stats={r.monthlyStats} digits={2} />
+                          </TableCell>
+                          <TableCell>
+                            <Link
+                              href={applyToSimulatorHref(r.assetId, r)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-xs text-primary underline underline-offset-2 whitespace-nowrap"
+                            >
+                              Apply →
+                            </Link>
+                          </TableCell>
+                        </TableRow>
+                        {isExpanded && (
+                          <TableRow className="bg-muted/30">
+                            <TableCell colSpan={7}>
+                              <div className="py-2">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead className="text-xs">Metric</TableHead>
+                                      <TableHead className="text-xs">Mean</TableHead>
+                                      <TableHead className="text-xs">Median</TableHead>
+                                      <TableHead className="text-xs">Min</TableHead>
+                                      <TableHead className="text-xs">Max</TableHead>
+                                      <TableHead className="text-xs">% positive</TableHead>
+                                      <TableHead className="text-xs">n</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    <StatsRow label="Avg/week" stats={r.weeklyStats} digits={2} />
+                                    <StatsRow label="Avg/2wk" stats={r.biweeklyStats} digits={2} />
+                                    <StatsRow label="Avg/month" stats={r.monthlyStats} digits={2} />
+                                  </TableBody>
+                                </Table>
+                              </div>
+                              <div className="pt-1 pb-2 space-y-0.5">
+                                <div>
+                                  <span className="text-xs font-medium">Train:</span>{" "}
+                                  <Signed value={r.train.totalReturnPct} /> ·{" "}
+                                  <span className="text-xs text-muted-foreground">
+                                    {r.train.numTrades} trades
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-medium">Validation:</span>{" "}
+                                  <Signed value={r.validation.totalReturnPct} /> ·{" "}
+                                  <span className="text-xs text-muted-foreground">
+                                    {r.validation.numTrades} trades
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-medium">Best params:</span>{" "}
+                                  <span className="text-xs font-mono text-muted-foreground">
+                                    {formatParams(r.bestParams)}
+                                  </span>
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </TableBody>

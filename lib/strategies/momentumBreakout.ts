@@ -36,7 +36,7 @@ export const momentumBreakoutStrategy: StrategyDefinition = {
   id: "momentum-breakout",
   name: "Momentum Breakout",
   description:
-    "Buys when price breaks above the N-hour high, sells when it breaks below the N-hour low or after the max hold time — whichever comes first.",
+    "Buys when the price breaks above its recent high, sells when it breaks below its recent low.",
   paramSchema: [
     { key: "lookback", label: "Lookback window (hours)", min: 2, max: 24, step: 1, default: 6 },
     { key: "maxHoldHours", label: "Max hold time (hours)", min: 1, max: 48, step: 1, default: 12 },

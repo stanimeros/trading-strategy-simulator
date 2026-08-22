@@ -43,7 +43,7 @@ export const intradayMomentumStrategy: StrategyDefinition = {
   id: "intraday-momentum",
   name: "Intraday Momentum",
   description:
-    "Buys on a short burst of upward momentum, then exits automatically on a stop-loss or after the max hold time — built for few-hour positions, not multi-day holds.",
+    "Buys when the price jumps up quickly, then sells if it drops too much or after a set number of hours.",
   paramSchema: [
     { key: "lookbackHours", label: "Momentum lookback (hours)", min: 1, max: 12, step: 1, default: 3 },
     { key: "triggerPct", label: "Momentum trigger (%)", min: 0.2, max: 10, step: 0.1, default: 1.5 },
