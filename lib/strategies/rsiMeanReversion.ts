@@ -1,14 +1,13 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
 import { rsi } from "@/lib/strategies/helpers";
 import { applyRiskExits } from "@/lib/strategies/riskExits";
+import { STOP_LOSS_PCT, TAKE_PROFIT_PCT } from "@/lib/strategies/riskDefaults";
 
 function generateSignals(candles: Candle[], params: Record<string, number>): Signal[] {
   const period = Math.max(2, Math.round(params.period ?? 6));
   const oversold = params.oversold ?? 30;
   const overbought = params.overbought ?? 70;
   const maxHoldHours = Math.max(1, Math.round(params.maxHoldHours ?? 12));
-  const stopLossPct = params.stopLossPct ?? 3;
-  const takeProfitPct = params.takeProfitPct ?? 10;
 
   const signals: Signal[] = [];
   let inPosition = false;
@@ -30,7 +29,11 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
     signals.push({ date: candles[i].date, action });
   }
 
-  return applyRiskExits(candles, signals, { maxHoldHours, stopLossPct, takeProfitPct });
+  return applyRiskExits(candles, signals, {
+    maxHoldHours,
+    stopLossPct: STOP_LOSS_PCT,
+    takeProfitPct: TAKE_PROFIT_PCT,
+  });
 }
 
 export const rsiMeanReversionStrategy: StrategyDefinition = {
@@ -43,8 +46,6 @@ export const rsiMeanReversionStrategy: StrategyDefinition = {
     { key: "oversold", label: "Oversold threshold", min: 5, max: 45, step: 1, default: 30 },
     { key: "overbought", label: "Overbought threshold", min: 55, max: 95, step: 1, default: 70 },
     { key: "maxHoldHours", label: "Max hold time (hours)", min: 1, max: 48, step: 1, default: 12 },
-    { key: "stopLossPct", label: "Stop loss (%)", min: 0.5, max: 15, step: 0.5, default: 3 },
-    { key: "takeProfitPct", label: "Take profit (%)", min: 2, max: 25, step: 1, default: 10 },
   ],
   generateSignals,
 };
