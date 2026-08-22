@@ -64,7 +64,8 @@ async function main() {
         entry.results.push(result);
         writeOptimizeCache(matrix, Date.now());
         console.log(
-          `${asset.symbol}: ${strategy.name} — test Sharpe ${result.test.sharpeRatio.toFixed(2)}`
+          `${asset.symbol}: ${strategy.name} — test Sharpe ${result.test.sharpeRatio.toFixed(2)} ` +
+            `(DSR ${result.deflatedSharpe.toFixed(2)})`
         );
       } else {
         console.log(`${asset.symbol}: ${strategy.name} skipped — not enough data for a split.`);

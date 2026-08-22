@@ -1,6 +1,6 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
 import { sma, crossoverSignals } from "@/lib/strategies/helpers";
-import { applyRiskExits } from "@/lib/strategies/riskExits";
+import { applyTrailingRiskExits } from "@/lib/strategies/riskExits";
 import { STOP_LOSS_PCT, TAKE_PROFIT_PCT } from "@/lib/strategies/riskDefaults";
 
 function generateSignals(candles: Candle[], params: Record<string, number>): Signal[] {
@@ -12,7 +12,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
   const slow = candles.map((_, i) => sma(candles, longPeriod, i));
   const signals = crossoverSignals(candles, fast, slow);
 
-  return applyRiskExits(candles, signals, {
+  return applyTrailingRiskExits(candles, signals, {
     maxHoldHours,
     stopLossPct: STOP_LOSS_PCT,
     takeProfitPct: TAKE_PROFIT_PCT,
@@ -22,6 +22,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const smaCrossoverStrategy: StrategyDefinition = {
   id: "sma-crossover",
   name: "SMA Crossover",
+  family: "trend",
   description:
     "Buys when the recent average price rises above the longer-term average (a sign of an uptrend), and sells when that reverses.",
   paramSchema: [

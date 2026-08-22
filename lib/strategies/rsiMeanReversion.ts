@@ -39,6 +39,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const rsiMeanReversionStrategy: StrategyDefinition = {
   id: "rsi-mean-reversion",
   name: "RSI Mean Reversion",
+  family: "reversion",
   description:
     "Buys when the price looks oversold and likely to bounce back, sells once it looks overbought.",
   paramSchema: [

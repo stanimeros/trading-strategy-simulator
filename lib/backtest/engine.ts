@@ -1,5 +1,10 @@
 import { AssetDefinition, BacktestResult, Candle, Signal, Trade, Transaction } from "@/lib/types";
 
+// Hourly bars, the only granularity this app uses — 365 * 24 bars per year. Exported so
+// deflatedSharpe.ts can convert an already-annualized sharpeRatio back to per-period terms
+// without duplicating the assumption.
+export const ANNUALIZATION_FACTOR = Math.sqrt(365 * 24);
+
 export interface BacktestOptions {
   asset: AssetDefinition;
   strategyId: string;
@@ -9,10 +14,12 @@ export interface BacktestOptions {
   signals: Signal[];
   initialCapital: number;
   feePct: number; // e.g. 0.1 for 0.1% per trade
+  slippageBps: number; // adverse price move on fill, in basis points — see slippageDefaults.ts
 }
 
 export function runBacktest(opts: BacktestOptions): BacktestResult {
-  const { candles, signals, initialCapital, feePct } = opts;
+  const { candles, signals, initialCapital, feePct, slippageBps } = opts;
+  const slippageMultiplier = slippageBps / 10000;
 
   let cash = initialCapital;
   let units = 0; // amount of the asset held
@@ -30,28 +37,30 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     const price = candle.close;
 
     if (signal?.action === "buy" && units === 0 && cash > 0) {
+      const fillPrice = price * (1 + slippageMultiplier);
       entryFee = cash * (feePct / 100);
-      units = (cash - entryFee) / price;
-      entryPrice = price;
+      units = (cash - entryFee) / fillPrice;
+      entryPrice = fillPrice;
       entryDate = candle.date;
       cash = 0;
-      transactions.push({ date: candle.date, action: "buy", price });
+      transactions.push({ date: candle.date, action: "buy", price: fillPrice });
     } else if (signal?.action === "sell" && units > 0) {
-      const exitFee = units * price * (feePct / 100);
-      const proceeds = units * price - exitFee;
+      const fillPrice = price * (1 - slippageMultiplier);
+      const exitFee = units * fillPrice * (feePct / 100);
+      const proceeds = units * fillPrice - exitFee;
       const costBasis = units * entryPrice;
       trades.push({
         entryDate,
         entryPrice,
         exitDate: candle.date,
-        exitPrice: price,
+        exitPrice: fillPrice,
         fee: entryFee + exitFee,
         pnl: proceeds - costBasis,
         pnlPct: ((proceeds - costBasis) / costBasis) * 100,
       });
       cash = proceeds;
       units = 0;
-      transactions.push({ date: candle.date, action: "sell", price });
+      transactions.push({ date: candle.date, action: "sell", price: fillPrice });
     }
 
     const equity = units > 0 ? units * price : cash;
@@ -61,14 +70,15 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   // Liquidate any open position at the last close so metrics reflect a closed period.
   if (units > 0 && candles.length > 0) {
     const last = candles[candles.length - 1];
-    const exitFee = units * last.close * (feePct / 100);
-    const proceeds = units * last.close - exitFee;
+    const fillPrice = last.close * (1 - slippageMultiplier);
+    const exitFee = units * fillPrice * (feePct / 100);
+    const proceeds = units * fillPrice - exitFee;
     const costBasis = units * entryPrice;
     trades.push({
       entryDate,
       entryPrice,
       exitDate: last.date,
-      exitPrice: last.close,
+      exitPrice: fillPrice,
       fee: entryFee + exitFee,
       pnl: proceeds - costBasis,
       pnlPct: ((proceeds - costBasis) / costBasis) * 100,
@@ -76,7 +86,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     cash = proceeds;
     units = 0;
     if (equityCurve.length > 0) equityCurve[equityCurve.length - 1].equity = cash;
-    transactions.push({ date: last.date, action: "sell", price: last.close });
+    transactions.push({ date: last.date, action: "sell", price: fillPrice });
   }
 
   const finalBalance = cash;
@@ -103,7 +113,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     periodReturns.reduce((a, b) => a + (b - meanReturn) ** 2, 0) / (periodReturns.length || 1);
   const stdDev = Math.sqrt(variance);
   // Annualize assuming hourly bars (365 * 24 bars per year) — the only granularity this app uses.
-  const sharpeRatio = stdDev > 0 ? (meanReturn / stdDev) * Math.sqrt(365 * 24) : 0;
+  const sharpeRatio = stdDev > 0 ? (meanReturn / stdDev) * ANNUALIZATION_FACTOR : 0;
 
   const winningTrades = trades.filter((t) => t.pnl > 0).length;
   const winRate = trades.length > 0 ? (winningTrades / trades.length) * 100 : 0;
@@ -124,5 +134,6 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     transactions,
     equityCurve,
     candles,
+    periodReturns,
   };
 }

@@ -15,11 +15,14 @@ export interface Signal {
   action: SignalAction;
 }
 
+export type LiquidityTier = "major" | "mid" | "thin";
+
 export interface AssetDefinition {
   id: string; // internal id, used in API calls
   symbol: string; // ticker shown in UI
   name: string;
   binanceSymbol: string; // e.g. "BTCUSDT", used against Binance's public market-data API
+  liquidityTier: LiquidityTier; // drives backtest slippage — see lib/backtest/slippageDefaults.ts
 }
 
 export interface StrategyParamSchema {
@@ -31,10 +34,16 @@ export interface StrategyParamSchema {
   default: number;
 }
 
+// Drives which exit shape a strategy gets (lib/strategies/riskExits.ts): trend strategies
+// get a trailing stop (let winners run), reversion strategies get a fixed take-profit
+// (target a bounded reversion distance) — see literature/risk-exit-design.md.
+export type StrategyFamily = "trend" | "reversion";
+
 export interface StrategyDefinition {
   id: string;
   name: string;
   description: string;
+  family: StrategyFamily;
   paramSchema: StrategyParamSchema[];
   generateSignals: (candles: Candle[], params: Record<string, number>) => Signal[];
 }
@@ -71,4 +80,5 @@ export interface BacktestResult {
   transactions: Transaction[];
   equityCurve: { date: string; equity: number }[];
   candles: Candle[];
+  periodReturns: number[]; // per-bar equity returns — input to deflatedSharpe.ts
 }

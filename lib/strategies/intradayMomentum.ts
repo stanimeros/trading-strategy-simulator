@@ -10,15 +10,26 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
   let inPosition = false;
   let entryIndex = -1;
   let entryPrice = 0;
+  let peakPrice = 0;
 
   for (let i = 0; i < candles.length; i++) {
     const price = candles[i].close;
     let action: Signal["action"] = "hold";
 
     if (inPosition) {
+      // Trailing stop (trend family, literature/risk-exit-design.md): the stop trails the
+      // highest close since entry instead of a fixed distance from entry, so a winning
+      // trade gives back at most STOP_LOSS_PCT from its peak rather than exiting at a
+      // capped target. TAKE_PROFIT_PCT stays only as a hard backstop.
+      peakPrice = Math.max(peakPrice, price);
       const hoursHeld = i - entryIndex;
-      const changePct = ((price - entryPrice) / entryPrice) * 100;
-      if (hoursHeld >= maxHoldHours || changePct <= -STOP_LOSS_PCT || changePct >= TAKE_PROFIT_PCT) {
+      const changeFromEntryPct = ((price - entryPrice) / entryPrice) * 100;
+      const drawdownFromPeakPct = ((peakPrice - price) / peakPrice) * 100;
+      if (
+        hoursHeld >= maxHoldHours ||
+        drawdownFromPeakPct >= STOP_LOSS_PCT ||
+        changeFromEntryPct >= TAKE_PROFIT_PCT
+      ) {
         action = "sell";
         inPosition = false;
       }
@@ -30,6 +41,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
         inPosition = true;
         entryIndex = i;
         entryPrice = price;
+        peakPrice = price;
       }
     }
 
@@ -42,6 +54,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const intradayMomentumStrategy: StrategyDefinition = {
   id: "intraday-momentum",
   name: "Intraday Momentum",
+  family: "trend",
   description:
     "Buys when the price jumps up quickly, then sells if it drops too much or after a set number of hours.",
   paramSchema: [

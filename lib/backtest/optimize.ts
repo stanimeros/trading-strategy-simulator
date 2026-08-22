@@ -1,10 +1,12 @@
 import { AssetDefinition, Candle, StrategyDefinition, StrategyParamSchema } from "@/lib/types";
-import { runBacktest } from "@/lib/backtest/engine";
+import { ANNUALIZATION_FACTOR, runBacktest } from "@/lib/backtest/engine";
+import { deflatedSharpeRatio } from "@/lib/backtest/deflatedSharpe";
 import { CandleSplit, splitCandles } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
 import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
 import { chunkCandlesByDuration } from "@/lib/backtest/chunk";
 import { computeStats, Stats } from "@/lib/backtest/stats";
+import { SLIPPAGE_BPS_BY_TIER } from "@/lib/backtest/slippageDefaults";
 import { DAY_MS } from "@/lib/time";
 
 export interface SplitPerformance {
@@ -32,6 +34,10 @@ export interface OptimizeResult {
   weeklyStats: Stats;
   biweeklyStats: Stats;
   monthlyStats: Stats;
+  // Probability in [0, 1] that the test Sharpe reflects real skill rather than the best of
+  // the search's own trials — see lib/backtest/deflatedSharpe.ts. Below ~0.95 is
+  // conventionally read as "not yet distinguishable from noise."
+  deflatedSharpe: number;
 }
 
 function toPerf(result: {
@@ -68,6 +74,7 @@ function backtestOn(
     signals,
     initialCapital,
     feePct,
+    slippageBps: SLIPPAGE_BPS_BY_TIER[asset.liquidityTier],
   });
 }
 
@@ -166,6 +173,7 @@ interface SearchResult {
   train: ReturnType<typeof backtestOn>;
   validation: ReturnType<typeof backtestOn>;
   test: ReturnType<typeof backtestOn>;
+  trialSharpes: number[]; // per-period Sharpe of every grid/VNS candidate scored on train
 }
 
 // Grid-searches a strategy's parameters on TRAIN for broad coverage, then refines around
@@ -207,29 +215,45 @@ function searchBestParams(
     });
   }
 
+  const validationResults = topCandidates.map((candidate) => ({
+    candidate,
+    result: backtestOn(asset, strategy, validation, candidate.params, initialCapital, feePct),
+  }));
+
   let best = topCandidates[0];
-  let bestValidation = backtestOn(asset, strategy, validation, best.params, initialCapital, feePct);
+  let bestValidation = validationResults[0].result;
   let bestValidationScore = validationScore(bestValidation);
-  for (const candidate of topCandidates.slice(1)) {
-    const validationResult = backtestOn(
-      asset,
-      strategy,
-      validation,
-      candidate.params,
-      initialCapital,
-      feePct
-    );
-    const score = validationScore(validationResult);
+  for (const { candidate, result } of validationResults.slice(1)) {
+    const score = validationScore(result);
     if (score > bestValidationScore) {
       best = candidate;
-      bestValidation = validationResult;
+      bestValidation = result;
       bestValidationScore = score;
     }
   }
 
   const testResult = backtestOn(asset, strategy, test, best.params, initialCapital, feePct);
 
-  return { bestParams: best.params, train: best.result, validation: bestValidation, test: testResult };
+  // DSR's "trials" are the finalists actually compared on validation to pick a winner
+  // (topCandidates, ~4-6), not the full raw train grid (up to 150). The full grid sweeps a
+  // wide, deliberately heterogeneous param range where most points are known-bad by
+  // construction (e.g. a very short lookback paired with a very long max-hold) — treating
+  // those as "trials" in the Bailey & López de Prado sense inflates the spread enormously
+  // and makes the deflation benchmark swamp every real result (observed: every asset/
+  // strategy came back with DSR ≈ 0, including a strong, literature-supported Sharpe).
+  // Excludes low-trade candidates for the same reason trainScore/validationScore do: a
+  // config with a handful of trades can show a wild Sharpe that isn't a real trial.
+  const trialSharpes = validationResults
+    .filter((v) => v.result.numTrades >= MIN_TRADES)
+    .map((v) => v.result.sharpeRatio / ANNUALIZATION_FACTOR);
+
+  return {
+    bestParams: best.params,
+    train: best.result,
+    validation: bestValidation,
+    test: testResult,
+    trialSharpes,
+  };
 }
 
 // Searches once on train<2024 / validation=2024 / test=2025+ to pick "the" config, then
@@ -270,5 +294,9 @@ export function optimizeStrategy(
     weeklyStats: computeStats(pool(7 * DAY_MS)),
     biweeklyStats: computeStats(pool(14 * DAY_MS)),
     monthlyStats: computeStats(pool(30 * DAY_MS)),
+    deflatedSharpe: deflatedSharpeRatio({
+      periodReturns: primary.test.periodReturns,
+      trialSharpes: primary.trialSharpes,
+    }),
   };
 }

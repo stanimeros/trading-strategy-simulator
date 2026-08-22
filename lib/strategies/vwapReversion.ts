@@ -40,6 +40,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const vwapReversionStrategy: StrategyDefinition = {
   id: "vwap-reversion",
   name: "VWAP Reversion",
+  family: "reversion",
   description:
     "Buys when price trades well below its rolling volume-weighted average price, sells once it reverts back to VWAP.",
   paramSchema: [

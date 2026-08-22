@@ -41,6 +41,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const bollingerMeanReversionStrategy: StrategyDefinition = {
   id: "bollinger-mean-reversion",
   name: "Bollinger Band Mean Reversion",
+  family: "reversion",
   description:
     "Buys when price closes below its lower volatility band (statistically stretched), sells once it reverts back to the average.",
   paramSchema: [

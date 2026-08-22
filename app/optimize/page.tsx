@@ -199,8 +199,12 @@ export default function OptimizePage() {
 
   const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
   // A high Sharpe on a handful of trades is mostly luck, not a real "best" — exclude
-  // low-sample rows so "best fit" doesn't land on a fluke (see the lowSample badge below).
-  const best = sortedRows.find((r) => r.test.numTrades >= 30 && !r.stability.isSpike);
+  // low-sample and unstable rows (see badges below), and rows whose Sharpe doesn't clear
+  // the deflated-Sharpe significance bar (literature/backtest-methodology.md) — otherwise
+  // "best fit" can land on the search's own luckiest trial rather than a real edge.
+  const best = sortedRows.find(
+    (r) => r.test.numTrades >= 30 && !r.stability.isSpike && r.deflatedSharpe >= 0.95
+  );
 
   if (!gateChecked) return <PageLoading message="Checking downloaded data…" />;
   if (strategies.length === 0) return <PageLoading message="Loading strategies…" />;
@@ -338,6 +342,15 @@ export default function OptimizePage() {
                                   unstable
                                 </Badge>
                               )}
+                              {r.test.sharpeRatio > 0 && r.deflatedSharpe < 0.95 && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-red-500/40 text-red-500"
+                                  title="Deflated Sharpe Ratio — accounts for how many parameter configs were searched to find this result"
+                                >
+                                  not significant (DSR {r.deflatedSharpe.toFixed(2)})
+                                </Badge>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -416,6 +429,13 @@ export default function OptimizePage() {
                                     {r.stability.isSpike
                                       ? " — isolated spike, not a stable basin"
                                       : " — stable"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-medium">Deflated Sharpe:</span>{" "}
+                                  <span className="text-xs text-muted-foreground">
+                                    {r.deflatedSharpe.toFixed(2)} probability this Sharpe beats the
+                                    best of the search&apos;s own trials by chance
                                   </span>
                                 </div>
                               </div>

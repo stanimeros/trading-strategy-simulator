@@ -3,6 +3,7 @@ import { getAsset } from "@/lib/data/assets";
 import { getHistoricalCandles } from "@/lib/data/market";
 import { getStrategy } from "@/lib/strategies";
 import { runBacktest } from "@/lib/backtest/engine";
+import { SLIPPAGE_BPS_BY_TIER } from "@/lib/backtest/slippageDefaults";
 import { fullHistoryWindow } from "@/lib/time";
 
 // Runs a strategy over an asset's history. With no startTime/endTime, that's the full
@@ -53,6 +54,7 @@ export async function POST(req: NextRequest) {
       signals,
       initialCapital: Number(initialCapital) || 1000,
       feePct: Number(feePct) || 0,
+      slippageBps: SLIPPAGE_BPS_BY_TIER[asset.liquidityTier],
     });
 
     return NextResponse.json(result);

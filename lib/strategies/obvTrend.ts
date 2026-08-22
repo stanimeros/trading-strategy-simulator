@@ -1,6 +1,6 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
 import { smaOf, crossoverSignals } from "@/lib/strategies/helpers";
-import { applyRiskExits } from "@/lib/strategies/riskExits";
+import { applyTrailingRiskExits } from "@/lib/strategies/riskExits";
 import { STOP_LOSS_PCT, TAKE_PROFIT_PCT } from "@/lib/strategies/riskDefaults";
 
 // On-Balance Volume: a running total of volume, added when price closes up and
@@ -27,7 +27,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
   const slow = candles.map((_, i) => smaOf(obv, longPeriod, i));
   const signals = crossoverSignals(candles, fast, slow);
 
-  return applyRiskExits(candles, signals, {
+  return applyTrailingRiskExits(candles, signals, {
     maxHoldHours,
     stopLossPct: STOP_LOSS_PCT,
     takeProfitPct: TAKE_PROFIT_PCT,
@@ -37,6 +37,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const obvTrendStrategy: StrategyDefinition = {
   id: "obv-trend",
   name: "OBV Volume-Flow Trend",
+  family: "trend",
   description:
     "Trades on volume flow instead of price pattern: buys when cumulative buying volume turns bullish relative to its trend, sells when it turns bearish.",
   paramSchema: [

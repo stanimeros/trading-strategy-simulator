@@ -1,6 +1,6 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
 import { sma, stddev, smaOf } from "@/lib/strategies/helpers";
-import { applyRiskExits } from "@/lib/strategies/riskExits";
+import { applyTrailingRiskExits } from "@/lib/strategies/riskExits";
 import { STOP_LOSS_PCT, TAKE_PROFIT_PCT } from "@/lib/strategies/riskDefaults";
 
 function generateSignals(candles: Candle[], params: Record<string, number>): Signal[] {
@@ -44,7 +44,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
     signals.push({ date: candles[i].date, action });
   }
 
-  return applyRiskExits(candles, signals, {
+  return applyTrailingRiskExits(candles, signals, {
     maxHoldHours,
     stopLossPct: STOP_LOSS_PCT,
     takeProfitPct: TAKE_PROFIT_PCT,
@@ -54,6 +54,7 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
 export const volatilitySqueezeBreakoutStrategy: StrategyDefinition = {
   id: "volatility-squeeze-breakout",
   name: "Volatility Squeeze Breakout",
+  family: "trend",
   description:
     "Waits for a period of unusually low volatility (a squeeze), then buys only if price then breaks out above its band — trading the expansion, not just any breakout.",
   paramSchema: [

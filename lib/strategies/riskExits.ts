@@ -49,3 +49,56 @@ export function applyRiskExits(
 
   return adjusted;
 }
+
+// Same three hard limits as applyRiskExits, but for trend-following strategies: the stop
+// trails the highest close seen since entry instead of the fixed entry price, so a winning
+// trade gives back at most stopLossPct from its peak instead of exiting at a fixed target —
+// letting a strong trend run instead of capping it. take-profit stays only as a hard
+// backstop for an extreme single-bar spike. See literature/risk-exit-design.md: applying a
+// fixed take-profit to a trend strategy converts what should be a "let winners run" system
+// into one that caps its own upside, the opposite of what trend-following is supposed to do.
+export function applyTrailingRiskExits(
+  candles: Candle[],
+  signals: Signal[],
+  {
+    maxHoldHours,
+    stopLossPct,
+    takeProfitPct,
+  }: { maxHoldHours: number; stopLossPct: number; takeProfitPct: number }
+): Signal[] {
+  const adjusted: Signal[] = [];
+  let inPosition = false;
+  let entryIndex = -1;
+  let entryPrice = 0;
+  let peakPrice = 0;
+
+  for (let i = 0; i < candles.length; i++) {
+    let action = signals[i]?.action ?? "hold";
+    const price = candles[i].close;
+
+    if (!inPosition) {
+      if (action === "sell") action = "hold"; // ignore a sell signal while flat
+      if (action === "buy") {
+        inPosition = true;
+        entryIndex = i;
+        entryPrice = price;
+        peakPrice = price;
+      }
+    } else {
+      if (action === "buy") action = "hold"; // ignore a buy signal while already in
+      peakPrice = Math.max(peakPrice, price);
+      const hoursHeld = i - entryIndex;
+      const changeFromEntryPct = ((price - entryPrice) / entryPrice) * 100;
+      const drawdownFromPeakPct = ((peakPrice - price) / peakPrice) * 100;
+      const holdExpired = hoursHeld >= maxHoldHours;
+      const trailingStopHit = drawdownFromPeakPct >= stopLossPct;
+      const targetHit = changeFromEntryPct >= takeProfitPct;
+      if (action !== "sell" && (holdExpired || trailingStopHit || targetHit)) action = "sell";
+      if (action === "sell") inPosition = false;
+    }
+
+    adjusted.push({ date: candles[i].date, action });
+  }
+
+  return adjusted;
+}
