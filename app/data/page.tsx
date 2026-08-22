@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -12,7 +11,7 @@ interface AssetOption {
   name: string;
 }
 
-type Status = "idle" | "checking" | "loading" | "done" | "error";
+type Status = "checking" | "missing" | "done";
 
 export default function DataPage() {
   const [assets, setAssets] = useState<AssetOption[]>([]);
@@ -28,10 +27,10 @@ export default function DataPage() {
           setCounts((c) => ({ ...c, [assetId]: data.candleCount }));
           setStatus((s) => ({ ...s, [assetId]: "done" }));
         } else {
-          setStatus((s) => ({ ...s, [assetId]: "idle" }));
+          setStatus((s) => ({ ...s, [assetId]: "missing" }));
         }
       })
-      .catch(() => setStatus((s) => ({ ...s, [assetId]: "idle" })));
+      .catch(() => setStatus((s) => ({ ...s, [assetId]: "missing" })));
   }
 
   useEffect(() => {
@@ -43,27 +42,6 @@ export default function DataPage() {
       });
   }, []);
 
-  async function download(assetId: string) {
-    setStatus((s) => ({ ...s, [assetId]: "loading" }));
-    try {
-      const res = await fetch("/api/history/preload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assetId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Download failed");
-      setCounts((c) => ({ ...c, [assetId]: data.candleCount }));
-      setStatus((s) => ({ ...s, [assetId]: "done" }));
-    } catch {
-      setStatus((s) => ({ ...s, [assetId]: "error" }));
-    }
-  }
-
-  async function downloadAll() {
-    await Promise.all(assets.map((a) => download(a.id)));
-  }
-
   const allDone = assets.length > 0 && assets.every((a) => status[a.id] === "done");
 
   return (
@@ -71,19 +49,21 @@ export default function DataPage() {
       <div className="max-w-[1200px] mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold">Step 1 — Download Data</h1>
+            <h1 className="text-2xl font-semibold">Step 1 — Data</h1>
             <Badge variant="secondary">1 of 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Download each coin&apos;s hourly price history since 2020. It takes about 20-30
-            seconds per coin the first time, then loads instantly after that.
+            Read-only status of each coin&apos;s cached hourly price history. Downloading
+            happens server-side only — run{" "}
+            <code className="text-xs bg-muted px-1 py-0.5 rounded">npm run download-data</code>{" "}
+            in the terminal to fetch or refresh it, then reload this page.
           </p>
         </header>
 
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Coins</CardTitle>
-            <CardDescription>Download each one you want to test strategies on.</CardDescription>
+            <CardDescription>Cache status for every configured asset.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {assets.map((a) => (
@@ -100,31 +80,12 @@ export default function DataPage() {
                   {status[a.id] === "checking" && (
                     <div className="text-xs text-muted-foreground">Checking cache…</div>
                   )}
-                  {status[a.id] === "error" && (
-                    <div className="text-xs text-destructive">Download failed, try again</div>
+                  {status[a.id] === "missing" && (
+                    <div className="text-xs text-destructive">Not downloaded yet</div>
                   )}
                 </div>
-                <Button
-                  type="button"
-                  variant={status[a.id] === "done" ? "outline" : "default"}
-                  size="sm"
-                  disabled={status[a.id] === "loading" || status[a.id] === "checking"}
-                  onClick={() => download(a.id)}
-                >
-                  {status[a.id] === "loading"
-                    ? "Downloading…"
-                    : status[a.id] === "done"
-                      ? "Re-download"
-                      : "Download"}
-                </Button>
               </div>
             ))}
-
-            <div className="pt-2">
-              <Button type="button" variant="outline" onClick={downloadAll}>
-                Download all
-              </Button>
-            </div>
           </CardContent>
         </Card>
 

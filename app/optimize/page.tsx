@@ -6,7 +6,6 @@ import Link from "next/link";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
 import { StrategyParamSchema } from "@/lib/types";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -129,15 +128,8 @@ export default function OptimizePage() {
   const router = useRouter();
   const [gateChecked, setGateChecked] = useState(false);
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
-  // Must start empty on both server and client — the very first client render happens
-  // during hydration and has to match the server's HTML exactly. localStorage is only
-  // readable client-side, so populating it here directly (even via a lazy initializer)
-  // would make that first render diverge from the server and trigger a hydration error.
   const [rows, setRows] = useState<FlatRow[]>([]);
   const [savedAt, setSavedAt] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -186,59 +178,6 @@ export default function OptimizePage() {
       });
   }, []);
 
-  async function runOptimization() {
-    setLoading(true);
-    setError(null);
-    setRows([]);
-    setExpanded(new Set());
-    setStatus("Starting optimization…");
-    try {
-      const res = await fetch("/api/optimize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok || !res.body) throw new Error("Optimization failed to start");
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const event = JSON.parse(line);
-          if (event.type === "status") {
-            setStatus(event.message);
-          } else if (event.type === "result") {
-            const row: FlatRow = {
-              ...event.result,
-              assetId: event.assetId,
-              assetSymbol: event.assetSymbol,
-              assetName: event.assetName,
-            };
-            setRows((r) => [...r, row]);
-          } else if (event.type === "done") {
-            setStatus(null);
-            setSavedAt(Date.now());
-          } else if (event.type === "error") {
-            throw new Error(event.message);
-          }
-        }
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function applyToSimulatorHref(assetId: string, r: OptimizeResult): string {
     const search = new URLSearchParams({
       assetId,
@@ -258,7 +197,9 @@ export default function OptimizePage() {
   }
 
   const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
-  const best = sortedRows[0];
+  // A high Sharpe on a handful of trades is mostly luck, not a real "best" — exclude
+  // low-sample rows so "best fit" doesn't land on a fluke (see the lowSample badge below).
+  const best = sortedRows.find((r) => r.test.numTrades >= 30);
 
   if (!gateChecked) return null;
 
@@ -314,35 +255,23 @@ export default function OptimizePage() {
         </Card>
 
         <Card>
-          <CardContent className="flex flex-wrap items-center gap-3">
-            <Button onClick={runOptimization} disabled={loading}>
-              {loading ? "Optimizing…" : "Run optimization across all coins & strategies"}
-            </Button>
+          <CardContent>
             <p className="text-xs text-muted-foreground">
-              Downloads any coin data that&apos;s missing (~20-30s each), then runs quickly —
-              results are saved on the server, so nobody has to wait twice.
+              Optimizing happens server-side only — run{" "}
+              <code className="text-xs bg-muted px-1 py-0.5 rounded">npm run optimize</code> in
+              the terminal to refresh these results, then reload this page.
             </p>
           </CardContent>
-          {error && (
-            <CardContent className="pt-0">
-              <p className="text-sm text-destructive">{error}</p>
-            </CardContent>
-          )}
         </Card>
 
-        {(loading || rows.length > 0) && (
+        {rows.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">
-                {loading
-                  ? `Optimizing… (${sortedRows.length} done so far)`
-                  : `${sortedRows.length} coin/strategy results`}
-              </CardTitle>
+              <CardTitle className="text-sm">{sortedRows.length} coin/strategy results</CardTitle>
               <CardDescription>
-                {status && loading && <span className="block">{status}</span>}
                 Sorted by test-period Sharpe ratio. Click a row to see the full breakdown and best
                 parameters.
-                {savedAt && !loading && (
+                {savedAt && (
                   <span className="block pt-1 text-muted-foreground">
                     Results from {formatRelativeTime(savedAt)} — saved on the server, same for
                     everyone until the next run.
@@ -368,6 +297,10 @@ export default function OptimizePage() {
                     const key = `${r.assetId}-${r.strategyId}`;
                     const isExpanded = expanded.has(key);
                     const overfit = r.train.totalReturnPct > 20 && r.test.totalReturnPct < 0;
+                    // Below ~30 trades, Sharpe is mostly measuring luck, not edge — a couple
+                    // of trades going well/badly swings it wildly (e.g. PEPE's 2.3 Sharpe on
+                    // just 5 test trades collapsed to noise the moment more coins were added).
+                    const lowSample = r.test.numTrades < 30;
                     return (
                       <Fragment key={key}>
                         <TableRow
@@ -395,6 +328,14 @@ export default function OptimizePage() {
                                   className="border-yellow-500/40 text-yellow-500"
                                 >
                                   overfit
+                                </Badge>
+                              )}
+                              {lowSample && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-orange-500/40 text-orange-500"
+                                >
+                                  low sample ({r.test.numTrades} trades)
                                 </Badge>
                               )}
                             </div>
