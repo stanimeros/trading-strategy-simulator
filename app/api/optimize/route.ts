@@ -6,6 +6,18 @@ import { optimizeStrategy, OptimizeResult } from "@/lib/backtest/optimize";
 import { splitCandles } from "@/lib/backtest/split";
 import { fullHistoryWindow } from "@/lib/time";
 
+// Route handlers can otherwise get statically optimized/cached; this response is a live
+// stream and must never be.
+export const dynamic = "force-dynamic";
+
+// Grid search + VNS refinement is CPU-bound with no `await` in between, so without an
+// explicit yield here Node never gets a turn to actually flush queued chunks to the
+// socket — logs would arrive in one end-of-request burst instead of live. This hands
+// control back to the event loop after every send() so each line goes out immediately.
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
 // Streams newline-delimited JSON progress events while it works, rather than one big
 // blocking response — a fresh coin's history download (~20-30s) would otherwise look
 // identical to a hang. Downloading missing history happens automatically here (via
@@ -28,8 +40,9 @@ export async function POST(req: NextRequest) {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: Record<string, unknown>) => {
+      const send = async (event: Record<string, unknown>) => {
         controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        await yieldToEventLoop();
       };
 
       try {
@@ -46,16 +59,16 @@ export async function POST(req: NextRequest) {
           if (!asset) continue;
 
           if (peekFullHistoryCache(assetId)) {
-            send({ type: "log", message: `${asset.symbol}: history already cached.` });
+            await send({ type: "log", message: `${asset.symbol}: history already cached.` });
           } else {
-            send({
+            await send({
               type: "log",
               message: `${asset.symbol}: no cached history, downloading since 2020 from Binance…`,
             });
           }
 
           const candles = await getHistoricalCandles(assetId, start, end);
-          send({
+          await send({
             type: "log",
             message: `${asset.symbol}: ${candles.length.toLocaleString()} hourly candles ready.`,
           });
@@ -83,17 +96,17 @@ export async function POST(req: NextRequest) {
           for (const strategyId of resolvedStrategyIds) {
             const strategy = getStrategy(strategyId);
             if (!strategy) continue;
-            send({ type: "log", message: `${asset.symbol}: optimizing ${strategy.name}…` });
+            await send({ type: "log", message: `${asset.symbol}: optimizing ${strategy.name}…` });
 
             const result = optimizeStrategy(asset, strategy, split, resolvedCapital, resolvedFee);
             if (result) {
               results.push(result);
-              send({
+              await send({
                 type: "log",
                 message: `${asset.symbol}: ${strategy.name} → test return ${result.test.totalReturnPct.toFixed(1)}%, Sharpe ${result.test.sharpeRatio.toFixed(2)}`,
               });
             } else {
-              send({
+              await send({
                 type: "log",
                 message: `${asset.symbol}: ${strategy.name} skipped — not enough data for a train/validation/test split.`,
               });
@@ -109,9 +122,12 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        send({ type: "done", matrix });
+        await send({ type: "done", matrix });
       } catch (err) {
-        send({ type: "error", message: err instanceof Error ? err.message : "Optimization failed" });
+        await send({
+          type: "error",
+          message: err instanceof Error ? err.message : "Optimization failed",
+        });
       } finally {
         controller.close();
       }
@@ -119,6 +135,11 @@ export async function POST(req: NextRequest) {
   });
 
   return new Response(stream, {
-    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache" },
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
   });
 }

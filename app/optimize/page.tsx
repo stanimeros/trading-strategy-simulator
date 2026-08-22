@@ -22,16 +22,10 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 
-interface SplitRange {
-  startTime: number;
-  endTime: number;
-}
-
 interface AssetMatrixRow {
   assetId: string;
   assetSymbol: string;
   assetName: string;
-  splitRanges: { train: SplitRange; validation: SplitRange; test: SplitRange } | null;
   results: OptimizeResult[];
 }
 
@@ -42,19 +36,46 @@ interface StrategyOption {
   paramSchema: StrategyParamSchema[];
 }
 
+interface FlatRow extends OptimizeResult {
+  assetId: string;
+  assetSymbol: string;
+  assetName: string;
+}
+
+const STORAGE_KEY = "optimize:lastResult";
+
 function formatParams(params: Record<string, number>): string {
   const entries = Object.entries(params);
   if (entries.length === 0) return "—";
   return entries.map(([k, v]) => `${k}=${v}`).join(", ");
 }
 
-function formatDate(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+function formatRelativeTime(ms: number): string {
+  const diffMin = Math.round((Date.now() - ms) / 60000);
+  if (diffMin < 1) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return new Date(ms).toLocaleString();
+}
+
+// Restores the last completed run from this browser so a page refresh doesn't force
+// re-running the whole optimization (results are cheap to recompute server-side, but
+// there's no reason to make you wait again just because you reloaded the tab).
+function loadStoredResult(): { matrix: AssetMatrixRow[]; savedAt: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? (JSON.parse(saved) as { matrix: AssetMatrixRow[]; savedAt: number }) : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function OptimizePage() {
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
-  const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(null);
+  const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(() => loadStoredResult()?.matrix ?? null);
+  const [savedAt, setSavedAt] = useState<number | null>(() => loadStoredResult()?.savedAt ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
@@ -74,7 +95,7 @@ export default function OptimizePage() {
     setLoading(true);
     setError(null);
     setMatrix(null);
-    setLog([]);
+    setLog(["Starting optimization…"]);
     try {
       const res = await fetch("/api/optimize", {
         method: "POST",
@@ -101,6 +122,16 @@ export default function OptimizePage() {
             setLog((l) => [...l, event.message]);
           } else if (event.type === "done") {
             setMatrix(event.matrix);
+            const now = Date.now();
+            setSavedAt(now);
+            try {
+              localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({ matrix: event.matrix, savedAt: now })
+              );
+            } catch {
+              // storage full or unavailable — results still show for this session
+            }
           } else if (event.type === "error") {
             throw new Error(event.message);
           }
@@ -122,9 +153,20 @@ export default function OptimizePage() {
     return `/simulator?${search.toString()}`;
   }
 
+  const flatRows: FlatRow[] = (matrix ?? []).flatMap((asset) =>
+    asset.results.map((r) => ({
+      ...r,
+      assetId: asset.assetId,
+      assetSymbol: asset.assetSymbol,
+      assetName: asset.assetName,
+    }))
+  );
+  const sortedRows = [...flatRows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
+  const best = sortedRows[0];
+
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold">Step 2 — Optimize</h1>
@@ -166,11 +208,11 @@ export default function OptimizePage() {
         <Card>
           <CardContent className="flex flex-wrap items-center gap-3">
             <Button onClick={runOptimization} disabled={loading}>
-              {loading ? "Running…" : "Run optimization across all coins & strategies"}
+              {loading ? "Optimizing…" : "Run optimization across all coins & strategies"}
             </Button>
             <p className="text-xs text-muted-foreground">
-              First run per coin downloads its full hourly history since 2020 (~20-30s per coin);
-              cached on disk after that, so later runs are near-instant.
+              Auto-downloads any coin that isn&apos;t cached yet (~20-30s per coin); cached on
+              disk after that, so later runs are near-instant.
             </p>
           </CardContent>
           {error && (
@@ -180,15 +222,13 @@ export default function OptimizePage() {
           )}
         </Card>
 
-        {log.length > 0 && (
+        {(loading || (log.length > 0 && !matrix)) && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">
-                {loading ? "Working…" : "Log"}
-              </CardTitle>
+              <CardTitle className="text-sm">Optimizing…</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="max-h-56 overflow-y-auto rounded-md bg-muted/30 p-3 font-mono text-xs space-y-0.5">
+              <div className="max-h-64 overflow-y-auto rounded-md bg-muted/30 p-3 font-mono text-xs space-y-0.5">
                 {log.map((line, i) => (
                   <div key={i} className="text-muted-foreground">
                     {line}
@@ -200,146 +240,140 @@ export default function OptimizePage() {
           </Card>
         )}
 
-        {matrix &&
-          matrix.map((asset) => {
-            const sorted = [...asset.results].sort(
-              (a, b) => b.test.sharpeRatio - a.test.sharpeRatio
-            );
-            const best = sorted[0];
-            return (
-              <Card key={asset.assetId}>
-                <CardHeader>
-                  <CardTitle className="text-sm">
-                    {asset.assetSymbol} — {asset.assetName}
-                  </CardTitle>
-                  <CardDescription>
-                    Ranked by test-period Sharpe ratio — the unbiased, out-of-sample score.
-                  </CardDescription>
-                  {asset.splitRanges && (
-                    <p className="text-xs text-muted-foreground pt-1">
-                      Train: {formatDate(asset.splitRanges.train.startTime)} →{" "}
-                      {formatDate(asset.splitRanges.train.endTime)} · Validation:{" "}
-                      {formatDate(asset.splitRanges.validation.startTime)} →{" "}
-                      {formatDate(asset.splitRanges.validation.endTime)} · Test:{" "}
-                      {formatDate(asset.splitRanges.test.startTime)} →{" "}
-                      {formatDate(asset.splitRanges.test.endTime)}
-                    </p>
-                  )}
-                </CardHeader>
-                <CardContent className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Strategy</TableHead>
-                        <TableHead>Train return</TableHead>
-                        <TableHead>Val return</TableHead>
-                        <TableHead>Test return (full)</TableHead>
-                        <TableHead>Avg/week</TableHead>
-                        <TableHead>Avg/2wk</TableHead>
-                        <TableHead>Avg/month</TableHead>
-                        <TableHead>Test Sharpe</TableHead>
-                        <TableHead>Test trades</TableHead>
-                        <TableHead>Best params</TableHead>
-                        <TableHead></TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sorted.map((r) => {
-                        const overfit = r.train.totalReturnPct > 20 && r.test.totalReturnPct < 0;
-                        return (
-                          <TableRow key={r.strategyId} className={r === best ? "bg-muted" : ""}>
-                            <TableCell>
-                              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                                {r.strategyName}
-                                {r === best && (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-green-500/40 text-green-500"
-                                  >
-                                    best fit
-                                  </Badge>
-                                )}
-                                {overfit && (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-yellow-500/40 text-yellow-500"
-                                  >
-                                    overfit
-                                  </Badge>
-                                )}
-                              </div>
-                            </TableCell>
-                            <TableCell
-                              className={
-                                r.train.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                              }
-                            >
-                              {r.train.totalReturnPct.toFixed(1)}%
-                            </TableCell>
-                            <TableCell
-                              className={
-                                r.validation.totalReturnPct >= 0
-                                  ? "text-green-500"
-                                  : "text-red-500"
-                              }
-                            >
-                              {r.validation.totalReturnPct.toFixed(1)}%
-                            </TableCell>
-                            <TableCell
-                              className={
-                                r.test.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                              }
-                            >
-                              {r.test.totalReturnPct.toFixed(1)}%
-                            </TableCell>
-                            <TableCell
-                              className={
-                                r.testWeekly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                              }
-                            >
-                              {r.testWeekly.avgReturnPct.toFixed(2)}%
-                              <span className="text-muted-foreground"> ({r.testWeekly.periods})</span>
-                            </TableCell>
-                            <TableCell
-                              className={
-                                r.testBiweekly.avgReturnPct >= 0
-                                  ? "text-green-500"
-                                  : "text-red-500"
-                              }
-                            >
-                              {r.testBiweekly.avgReturnPct.toFixed(2)}%
-                              <span className="text-muted-foreground"> ({r.testBiweekly.periods})</span>
-                            </TableCell>
-                            <TableCell
-                              className={
-                                r.testMonthly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
-                              }
-                            >
-                              {r.testMonthly.avgReturnPct.toFixed(2)}%
-                              <span className="text-muted-foreground"> ({r.testMonthly.periods})</span>
-                            </TableCell>
-                            <TableCell>{r.test.sharpeRatio.toFixed(2)}</TableCell>
-                            <TableCell>{r.test.numTrades}</TableCell>
-                            <TableCell className="font-mono text-xs whitespace-nowrap">
-                              {formatParams(r.bestParams)}
-                            </TableCell>
-                            <TableCell>
-                              <Link
-                                href={applyToSimulatorHref(asset.assetId, r)}
-                                className="text-xs text-primary underline underline-offset-2 whitespace-nowrap"
+        {matrix && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">
+                {sortedRows.length} coin/strategy results
+              </CardTitle>
+              <CardDescription>
+                Every coin and strategy in one table, sorted by test-period Sharpe ratio — the
+                unbiased, out-of-sample score. Train = before 2024, Validation = 2024, Test = 2025
+                onward.
+                {savedAt && (
+                  <span className="block pt-1 text-muted-foreground">
+                    Results from {formatRelativeTime(savedAt)} — saved in this browser, survives a
+                    refresh.
+                  </span>
+                )}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Coin</TableHead>
+                    <TableHead>Strategy</TableHead>
+                    <TableHead>Train return</TableHead>
+                    <TableHead>Val return</TableHead>
+                    <TableHead>Test return (full)</TableHead>
+                    <TableHead>Avg/week</TableHead>
+                    <TableHead>Avg/2wk</TableHead>
+                    <TableHead>Avg/month</TableHead>
+                    <TableHead>Test Sharpe</TableHead>
+                    <TableHead>Test trades</TableHead>
+                    <TableHead>Best params</TableHead>
+                    <TableHead></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sortedRows.map((r) => {
+                    const overfit = r.train.totalReturnPct > 20 && r.test.totalReturnPct < 0;
+                    return (
+                      <TableRow
+                        key={`${r.assetId}-${r.strategyId}`}
+                        className={r === best ? "bg-muted" : ""}
+                      >
+                        <TableCell className="whitespace-nowrap font-medium">
+                          {r.assetSymbol}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            {r.strategyName}
+                            {r === best && (
+                              <Badge
+                                variant="outline"
+                                className="border-green-500/40 text-green-500"
                               >
-                                Apply in Simulator →
-                              </Link>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            );
-          })}
+                                best fit
+                              </Badge>
+                            )}
+                            {overfit && (
+                              <Badge
+                                variant="outline"
+                                className="border-yellow-500/40 text-yellow-500"
+                              >
+                                overfit
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell
+                          className={
+                            r.train.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {r.train.totalReturnPct.toFixed(1)}%
+                        </TableCell>
+                        <TableCell
+                          className={
+                            r.validation.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {r.validation.totalReturnPct.toFixed(1)}%
+                        </TableCell>
+                        <TableCell
+                          className={
+                            r.test.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {r.test.totalReturnPct.toFixed(1)}%
+                        </TableCell>
+                        <TableCell
+                          className={
+                            r.testWeekly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {r.testWeekly.avgReturnPct.toFixed(2)}%
+                          <span className="text-muted-foreground"> ({r.testWeekly.periods})</span>
+                        </TableCell>
+                        <TableCell
+                          className={
+                            r.testBiweekly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {r.testBiweekly.avgReturnPct.toFixed(2)}%
+                          <span className="text-muted-foreground"> ({r.testBiweekly.periods})</span>
+                        </TableCell>
+                        <TableCell
+                          className={
+                            r.testMonthly.avgReturnPct >= 0 ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {r.testMonthly.avgReturnPct.toFixed(2)}%
+                          <span className="text-muted-foreground"> ({r.testMonthly.periods})</span>
+                        </TableCell>
+                        <TableCell>{r.test.sharpeRatio.toFixed(2)}</TableCell>
+                        <TableCell>{r.test.numTrades}</TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
+                          {formatParams(r.bestParams)}
+                        </TableCell>
+                        <TableCell>
+                          <Link
+                            href={applyToSimulatorHref(r.assetId, r)}
+                            className="text-xs text-primary underline underline-offset-2 whitespace-nowrap"
+                          >
+                            Apply in Simulator →
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
