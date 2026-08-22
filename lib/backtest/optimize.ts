@@ -80,11 +80,25 @@ function chunkReturns(
     .map((c) => backtestOn(asset, strategy, c, params, initialCapital, feePct).totalReturnPct);
 }
 
+// Below this many trades a Sharpe ratio is measuring luck more than edge — a config with
+// 6 trades and a great-looking Sharpe is one bad trade away from a terrible one. Without
+// a floor here, the search can (and did: ADA/RSI Mean Reversion regressed to a 6-trade
+// fluke the moment stopLossPct widened the search space) prefer a lucky low-sample config
+// over a robust, higher-volume one with a lower but real Sharpe.
+const MIN_TRADES = 10;
+
 // A config that never trades scores Sharpe=0, which can beat a config with a losing
 // Sharpe — that would make the optimizer "prefer" doing nothing. This score disqualifies
-// non-trading configs (unless truly nothing trades) so the search doesn't drift there.
+// non-trading and low-sample configs so the search doesn't drift there.
 function trainScore(result: { numTrades: number; sharpeRatio: number }): number {
-  return result.numTrades > 0 ? result.sharpeRatio : -1000;
+  return result.numTrades >= MIN_TRADES ? result.sharpeRatio : -1000;
+}
+
+// Same low-sample disqualification, applied when picking whichever candidate generalizes
+// best on validation — a candidate can't win just because it got lucky on a handful of
+// validation trades either.
+function validationScore(result: { numTrades: number; sharpeRatio: number }): number {
+  return result.numTrades >= MIN_TRADES ? result.sharpeRatio : -1000;
 }
 
 interface SearchResult {
@@ -135,6 +149,7 @@ function searchBestParams(
 
   let best = topCandidates[0];
   let bestValidation = backtestOn(asset, strategy, validation, best.params, initialCapital, feePct);
+  let bestValidationScore = validationScore(bestValidation);
   for (const candidate of topCandidates.slice(1)) {
     const validationResult = backtestOn(
       asset,
@@ -144,9 +159,11 @@ function searchBestParams(
       initialCapital,
       feePct
     );
-    if (validationResult.sharpeRatio > bestValidation.sharpeRatio) {
+    const score = validationScore(validationResult);
+    if (score > bestValidationScore) {
       best = candidate;
       bestValidation = validationResult;
+      bestValidationScore = score;
     }
   }
 

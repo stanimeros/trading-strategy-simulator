@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { Candle, Transaction } from "@/lib/types";
 
 export default function EquityChart({
@@ -9,11 +10,27 @@ export default function EquityChart({
   candles: Candle[];
   transactions?: Transaction[];
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  // Measures the actual rendered width so the viewBox can match it exactly — a fixed
+  // viewBox width scaled via preserveAspectRatio would letterbox (or distort text) on
+  // any card wider/narrower than that fixed size, instead of filling it edge to edge.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w) setWidth(w);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   if (candles.length < 2) {
     return <div className="text-sm text-muted-foreground">Not enough data to chart.</div>;
   }
 
-  const width = 800;
   const height = 240;
   const padding = 24;
   // With a lot of trades, printing every date above the chart overlaps into noise —
@@ -55,66 +72,76 @@ export default function EquityChart({
   });
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-60">
-      <polyline points={coords.join(" ")} fill="none" stroke="currentColor" className="text-foreground" strokeWidth={1.5} />
-      <line
-        x1={padding}
-        y1={height - padding}
-        x2={width - padding}
-        y2={height - padding}
-        stroke="currentColor"
-        strokeWidth={1}
-        className="text-border"
-      />
-
-      {markers.map((m, i) => (
-        <g key={i}>
-          <title>
-            {m.action === "buy" ? "Bought" : "Sold"} on {m.date} at ${m.price.toFixed(4)}
-          </title>
-          <line
-            x1={m.x}
-            y1={topPadding}
-            x2={m.x}
-            y2={height - padding}
-            stroke={m.action === "buy" ? "#16a34a" : "#dc2626"}
-            strokeWidth={1}
-            strokeDasharray="3 3"
-            opacity={0.5}
-          />
-          <circle
-            cx={m.x}
-            cy={m.y}
-            r={4}
-            fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
-            stroke="var(--color-background, #000)"
+    <div ref={containerRef} className="w-full">
+      {width > 0 && (
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
+          <polyline
+            points={coords.join(" ")}
+            fill="none"
+            stroke="currentColor"
+            className="text-foreground"
             strokeWidth={1.5}
           />
-          {showLabels && !crowded[i] && (
-            <>
-              <text
-                x={m.x}
-                y={topPadding - 10}
-                textAnchor="middle"
-                fontSize={10}
-                fontWeight={600}
+          <line
+            x1={padding}
+            y1={height - padding}
+            x2={width - padding}
+            y2={height - padding}
+            stroke="currentColor"
+            strokeWidth={1}
+            className="text-border"
+          />
+
+          {markers.map((m, i) => (
+            <g key={i}>
+              <title>
+                {m.action === "buy" ? "Bought" : "Sold"} on {m.date} at ${m.price.toFixed(4)}
+              </title>
+              <line
+                x1={m.x}
+                y1={topPadding}
+                x2={m.x}
+                y2={height - padding}
+                stroke={m.action === "buy" ? "#16a34a" : "#dc2626"}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                opacity={0.5}
+              />
+              <circle
+                cx={m.x}
+                cy={m.y}
+                r={4}
                 fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
-              >
-                {m.action === "buy" ? "BUY" : "SELL"}
-              </text>
-              <text
-                x={m.x}
-                y={topPadding - 22}
-                textAnchor="middle"
-                fontSize={9}
-                className="fill-muted-foreground"
-              >
-                {m.date}
-              </text>
-            </>
-          )}
-        </g>
-      ))}
-    </svg>
+                stroke="var(--color-background, #000)"
+                strokeWidth={1.5}
+              />
+              {showLabels && !crowded[i] && (
+                <>
+                  <text
+                    x={m.x}
+                    y={topPadding - 10}
+                    textAnchor="middle"
+                    fontSize={10}
+                    fontWeight={600}
+                    fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
+                  >
+                    {m.action === "buy" ? "BUY" : "SELL"}
+                  </text>
+                  <text
+                    x={m.x}
+                    y={topPadding - 22}
+                    textAnchor="middle"
+                    fontSize={9}
+                    className="fill-muted-foreground"
+                  >
+                    {m.date}
+                  </text>
+                </>
+              )}
+            </g>
+          ))}
+        </svg>
+      )}
+    </div>
   );
 }

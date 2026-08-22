@@ -65,10 +65,10 @@ export default function DataPage() {
             <CardTitle className="text-sm">Coins</CardTitle>
             <CardDescription>Cache status for every configured asset.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {assets.map((a) => (
-              <div key={a.id} className="flex items-center justify-between gap-3">
-                <div>
+          <CardContent>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {assets.map((a) => (
+                <div key={a.id} className="rounded-md border border-border p-3">
                   <div className="text-sm font-medium">
                     {a.symbol} — {a.name}
                   </div>
@@ -84,8 +84,8 @@ export default function DataPage() {
                     <div className="text-xs text-destructive">Not downloaded yet</div>
                   )}
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </CardContent>
         </Card>
 
