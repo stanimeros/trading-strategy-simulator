@@ -200,7 +200,7 @@ export default function OptimizePage() {
   const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
   // A high Sharpe on a handful of trades is mostly luck, not a real "best" — exclude
   // low-sample rows so "best fit" doesn't land on a fluke (see the lowSample badge below).
-  const best = sortedRows.find((r) => r.test.numTrades >= 30);
+  const best = sortedRows.find((r) => r.test.numTrades >= 30 && !r.stability.isSpike);
 
   if (!gateChecked) return <PageLoading message="Checking downloaded data…" />;
   if (strategies.length === 0) return <PageLoading message="Loading strategies…" />;
@@ -330,6 +330,14 @@ export default function OptimizePage() {
                                   low sample ({r.test.numTrades} trades)
                                 </Badge>
                               )}
+                              {r.stability.isSpike && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-red-500/40 text-red-500"
+                                >
+                                  unstable
+                                </Badge>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -398,6 +406,16 @@ export default function OptimizePage() {
                                   <span className="text-xs font-medium">Best params:</span>{" "}
                                   <span className="text-xs font-mono text-muted-foreground">
                                     {formatParams(r.bestParams)}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-medium">Param stability:</span>{" "}
+                                  <span className="text-xs text-muted-foreground">
+                                    neighbor validation Sharpe {r.stability.neighborMinSharpe.toFixed(2)} to{" "}
+                                    {r.stability.neighborMaxSharpe.toFixed(2)}
+                                    {r.stability.isSpike
+                                      ? " — isolated spike, not a stable basin"
+                                      : " — stable"}
                                   </span>
                                 </div>
                               </div>

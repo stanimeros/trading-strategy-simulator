@@ -1,4 +1,4 @@
-import { AssetDefinition, Candle, StrategyDefinition } from "@/lib/types";
+import { AssetDefinition, Candle, StrategyDefinition, StrategyParamSchema } from "@/lib/types";
 import { runBacktest } from "@/lib/backtest/engine";
 import { CandleSplit, splitCandles } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
@@ -15,6 +15,12 @@ export interface SplitPerformance {
   numTrades: number;
 }
 
+export interface StabilityReport {
+  neighborMinSharpe: number;
+  neighborMaxSharpe: number;
+  isSpike: boolean;
+}
+
 export interface OptimizeResult {
   strategyId: string;
   strategyName: string;
@@ -22,6 +28,7 @@ export interface OptimizeResult {
   train: SplitPerformance;
   validation: SplitPerformance;
   test: SplitPerformance;
+  stability: StabilityReport;
   weeklyStats: Stats;
   biweeklyStats: Stats;
   monthlyStats: Stats;
@@ -99,6 +106,59 @@ function trainScore(result: { numTrades: number; sharpeRatio: number }): number 
 // validation trades either.
 function validationScore(result: { numTrades: number; sharpeRatio: number }): number {
   return result.numTrades >= MIN_TRADES ? result.sharpeRatio : -1000;
+}
+
+function clamp(schema: StrategyParamSchema, value: number): number {
+  return Math.min(schema.max, Math.max(schema.min, value));
+}
+
+// One immediate neighbor per direction per param (e.g. 4 params → up to 8 neighbors) —
+// nudges a single param by one step, holding everything else at bestParams.
+function neighborParams(
+  schema: StrategyParamSchema[],
+  base: Record<string, number>
+): Record<string, number>[] {
+  const neighbors: Record<string, number>[] = [];
+  for (const s of schema) {
+    for (const direction of [-1, 1]) {
+      const value = clamp(s, base[s.key] + direction * s.step);
+      if (value !== base[s.key]) neighbors.push({ ...base, [s.key]: value });
+    }
+  }
+  return neighbors;
+}
+
+// Diagnoses whether bestParams sits in a stable basin or an isolated spike: scores every
+// immediate neighbor (one param nudged by one step) on VALIDATION — never on test, so
+// this stays a pure diagnostic and doesn't leak the held-out split into anything. A spike
+// (every neighbor much worse than the chosen point) means the strategy's logic is too
+// brittle or the param space too thin to express a robust edge — no amount of extra
+// search would fix that. A stable basin (neighbors score similarly) means the search
+// landed on something structural, not a fluke.
+function stabilityReport(
+  asset: AssetDefinition,
+  strategy: StrategyDefinition,
+  validationCandles: Candle[],
+  bestParams: Record<string, number>,
+  validationSharpe: number,
+  initialCapital: number,
+  feePct: number
+): StabilityReport {
+  const neighbors = neighborParams(strategy.paramSchema, bestParams);
+  if (neighbors.length === 0) {
+    return { neighborMinSharpe: validationSharpe, neighborMaxSharpe: validationSharpe, isSpike: false };
+  }
+
+  const sharpes = neighbors.map(
+    (params) => backtestOn(asset, strategy, validationCandles, params, initialCapital, feePct).sharpeRatio
+  );
+  const neighborMinSharpe = Math.min(...sharpes);
+  const neighborMaxSharpe = Math.max(...sharpes);
+  // "Spike" = the chosen point beats every immediate neighbor by a wide margin — an
+  // isolated peak rather than a plateau.
+  const isSpike = validationSharpe > 0 && validationSharpe - neighborMaxSharpe > 0.5;
+
+  return { neighborMinSharpe, neighborMaxSharpe, isSpike };
 }
 
 interface SearchResult {
@@ -189,6 +249,16 @@ export function optimizeStrategy(
   const pool = (durationMs: number) =>
     chunkReturns(asset, strategy, split.test, primary.bestParams, initialCapital, feePct, durationMs);
 
+  const stability = stabilityReport(
+    asset,
+    strategy,
+    split.validation,
+    primary.bestParams,
+    primary.validation.sharpeRatio,
+    initialCapital,
+    feePct
+  );
+
   return {
     strategyId: strategy.id,
     strategyName: strategy.name,
@@ -196,6 +266,7 @@ export function optimizeStrategy(
     train: toPerf(primary.train),
     validation: toPerf(primary.validation),
     test: toPerf(primary.test),
+    stability,
     weeklyStats: computeStats(pool(7 * DAY_MS)),
     biweeklyStats: computeStats(pool(14 * DAY_MS)),
     monthlyStats: computeStats(pool(30 * DAY_MS)),
