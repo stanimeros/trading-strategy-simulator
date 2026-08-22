@@ -1,5 +1,5 @@
 import { Candle, Signal, StrategyDefinition } from "@/lib/types";
-import { smaOf } from "@/lib/strategies/helpers";
+import { smaOf, crossoverSignals } from "@/lib/strategies/helpers";
 import { applyRiskExits } from "@/lib/strategies/riskExits";
 import { STOP_LOSS_PCT, TAKE_PROFIT_PCT } from "@/lib/strategies/riskDefaults";
 
@@ -23,33 +23,9 @@ function generateSignals(candles: Candle[], params: Record<string, number>): Sig
   const maxHoldHours = Math.max(1, Math.round(params.maxHoldHours ?? 24));
 
   const obv = onBalanceVolume(candles);
-
-  const signals: Signal[] = [];
-  let inPosition = false;
-  let prevShort: number | null = null;
-  let prevLong: number | null = null;
-
-  for (let i = 0; i < candles.length; i++) {
-    const shortMa = smaOf(obv, shortPeriod, i);
-    const longMa = smaOf(obv, longPeriod, i);
-    let action: Signal["action"] = "hold";
-
-    if (shortMa !== null && longMa !== null && prevShort !== null && prevLong !== null) {
-      const crossedUp = prevShort <= prevLong && shortMa > longMa;
-      const crossedDown = prevShort >= prevLong && shortMa < longMa;
-      if (crossedUp && !inPosition) {
-        action = "buy";
-        inPosition = true;
-      } else if (crossedDown && inPosition) {
-        action = "sell";
-        inPosition = false;
-      }
-    }
-
-    signals.push({ date: candles[i].date, action });
-    prevShort = shortMa;
-    prevLong = longMa;
-  }
+  const fast = candles.map((_, i) => smaOf(obv, shortPeriod, i));
+  const slow = candles.map((_, i) => smaOf(obv, longPeriod, i));
+  const signals = crossoverSignals(candles, fast, slow);
 
   return applyRiskExits(candles, signals, {
     maxHoldHours,

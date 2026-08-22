@@ -1,4 +1,4 @@
-import { Candle } from "@/lib/types";
+import { Candle, Signal } from "@/lib/types";
 
 export function sma(candles: Candle[], period: number, index: number): number | null {
   if (index + 1 < period) return null;
@@ -59,4 +59,41 @@ export function smaOf(values: number[], period: number, index: number): number |
   let sum = 0;
   for (let i = index - period + 1; i <= index; i++) sum += values[i];
   return sum / period;
+}
+
+// Buys on a fast/slow crossover up, sells on crossover down — shared by every strategy
+// whose signal is "two moving averages of some series cross" (price SMAs, OBV SMAs, ...).
+export function crossoverSignals(
+  candles: Candle[],
+  fast: (number | null)[],
+  slow: (number | null)[]
+): Signal[] {
+  const signals: Signal[] = [];
+  let inPosition = false;
+  let prevFast: number | null = null;
+  let prevSlow: number | null = null;
+
+  for (let i = 0; i < candles.length; i++) {
+    const f = fast[i];
+    const s = slow[i];
+    let action: Signal["action"] = "hold";
+
+    if (f !== null && s !== null && prevFast !== null && prevSlow !== null) {
+      const crossedUp = prevFast <= prevSlow && f > s;
+      const crossedDown = prevFast >= prevSlow && f < s;
+      if (crossedUp && !inPosition) {
+        action = "buy";
+        inPosition = true;
+      } else if (crossedDown && inPosition) {
+        action = "sell";
+        inPosition = false;
+      }
+    }
+
+    signals.push({ date: candles[i].date, action });
+    prevFast = f;
+    prevSlow = s;
+  }
+
+  return signals;
 }

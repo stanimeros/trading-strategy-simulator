@@ -44,6 +44,7 @@ export interface Trade {
   entryPrice: number;
   exitDate: string;
   exitPrice: number;
+  fee: number; // total $ fees paid across entry + exit
   pnl: number;
   pnlPct: number;
 }

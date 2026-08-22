@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Candle, Transaction } from "@/lib/types";
+import { formatPrice } from "@/lib/format";
 
 export default function EquityChart({
   candles,
@@ -95,7 +96,7 @@ export default function EquityChart({
           {markers.map((m, i) => (
             <g key={i}>
               <title>
-                {m.action === "buy" ? "Bought" : "Sold"} on {m.date} at ${m.price.toFixed(4)}
+                {m.action === "buy" ? "Bought" : "Sold"} on {m.date} at ${formatPrice(m.price)}
               </title>
               <line
                 x1={m.x}

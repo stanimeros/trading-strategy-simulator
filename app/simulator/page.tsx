@@ -6,8 +6,10 @@ import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import BacktestSummary from "@/app/components/BacktestSummary";
 import PageLoading from "@/app/components/PageLoading";
+import PeriodSelector from "@/app/components/PeriodSelector";
 import { BacktestResult, StrategyParamSchema } from "@/lib/types";
 import { VALIDATION_TEST_BOUNDARY_MS, DAY_MS } from "@/lib/time";
+import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -69,10 +71,6 @@ function toDatetimeLocal(ms: number): string {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function toDateLabel(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
 }
 
 // Placeholder shown until the asset's actual test-set boundaries (the last 20% of its
@@ -233,12 +231,6 @@ function SimulatorInner() {
     setStartInput(toDatetimeLocal(start));
     setEndInput(toDatetimeLocal(end));
     runBacktestRange(start, end);
-  }
-
-  function useFullTestPeriod() {
-    setStartInput(toDatetimeLocal(testPeriod.startTime));
-    setEndInput(toDatetimeLocal(testPeriod.endTime));
-    runBacktestRange(testPeriod.startTime, testPeriod.endTime);
   }
 
   function runBacktest() {
@@ -435,8 +427,8 @@ function SimulatorInner() {
             <div className="space-y-3 border-t border-border pt-4">
               <div className="flex items-baseline justify-between gap-4 flex-wrap">
                 <Label>
-                  Test window ({toDateLabel(testPeriod.startTime)} to{" "}
-                  {toDateLabel(testPeriod.endTime)})
+                  Test window ({formatDate(testPeriod.startTime)} to{" "}
+                  {formatDate(testPeriod.endTime)})
                 </Label>
                 {preloadStatus === "missing" && (
                   <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
@@ -445,67 +437,21 @@ function SimulatorInner() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs text-muted-foreground">Duration</Label>
-                  <Select
-                    value={String(randomWeeks)}
-                    onValueChange={(v) => v && setRandomWeeks(Number(v))}
-                  >
-                    <SelectTrigger className="w-32">
-                      <SelectValue>{(value: string) => `${value} week${value === "1" ? "" : "s"}`}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="1">1 week</SelectItem>
-                      <SelectItem value="2">2 weeks</SelectItem>
-                      <SelectItem value="3">3 weeks</SelectItem>
-                      <SelectItem value="4">4 weeks</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Button
-                  type="button"
-                  onClick={randomizeWindow}
-                  disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
-                >
-                  {loading ? "Running…" : "Random window"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={useFullTestPeriod}
-                  disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
-                >
-                  {loading ? "Running…" : "Full test period"}
-                </Button>
-              </div>
-
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs text-muted-foreground">Start</Label>
-                  <Input
-                    type="datetime-local"
-                    value={startInput}
-                    onChange={(e) => setStartInput(e.target.value)}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs text-muted-foreground">End</Label>
-                  <Input
-                    type="datetime-local"
-                    value={endInput}
-                    onChange={(e) => setEndInput(e.target.value)}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={runBacktest}
-                  disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
-                >
-                  {loading ? "Running…" : "Apply range"}
-                </Button>
-              </div>
+              <PeriodSelector
+                testPeriod={testPeriod}
+                activeStart={new Date(startInput).getTime()}
+                activeEnd={new Date(endInput).getTime()}
+                randomWeeks={randomWeeks}
+                onRandomWeeksChange={setRandomWeeks}
+                onApply={(start, end) => {
+                  setStartInput(toDatetimeLocal(start));
+                  setEndInput(toDatetimeLocal(end));
+                  runBacktestRange(start, end);
+                }}
+                onRandomize={randomizeWindow}
+                disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
+                loading={loading}
+              />
             </div>
 
             {error && <p className="text-sm text-destructive">{error}</p>}

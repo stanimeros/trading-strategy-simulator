@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Candle, Trade, Transaction } from "@/lib/types";
+import { formatPrice } from "@/lib/format";
 
 interface BacktestSummaryProps {
   finalBalance: number;
@@ -83,6 +84,7 @@ export default function BacktestSummary({
                   <TableHead>Buy price</TableHead>
                   <TableHead>Sold on</TableHead>
                   <TableHead>Sell price</TableHead>
+                  <TableHead>Fee</TableHead>
                   <TableHead>P&amp;L</TableHead>
                   <TableHead>P&amp;L %</TableHead>
                 </TableRow>
@@ -99,7 +101,7 @@ export default function BacktestSummary({
                         {t.entryDate}
                       </div>
                     </TableCell>
-                    <TableCell>${t.entryPrice.toFixed(4)}</TableCell>
+                    <TableCell>${formatPrice(t.entryPrice)}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1.5">
                         <Badge variant="outline" className="border-red-500/40 text-red-500">
@@ -108,7 +110,8 @@ export default function BacktestSummary({
                         {t.exitDate}
                       </div>
                     </TableCell>
-                    <TableCell>${t.exitPrice.toFixed(4)}</TableCell>
+                    <TableCell>${formatPrice(t.exitPrice)}</TableCell>
+                    <TableCell className="text-muted-foreground">${t.fee.toFixed(2)}</TableCell>
                     <TableCell className={t.pnl >= 0 ? "text-green-500" : "text-red-500"}>
                       ${t.pnl.toFixed(2)}
                     </TableCell>

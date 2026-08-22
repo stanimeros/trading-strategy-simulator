@@ -18,6 +18,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   let units = 0; // amount of the asset held
   let entryPrice = 0;
   let entryDate = "";
+  let entryFee = 0;
 
   const trades: Trade[] = [];
   const transactions: Transaction[] = [];
@@ -29,21 +30,22 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     const price = candle.close;
 
     if (signal?.action === "buy" && units === 0 && cash > 0) {
-      const feeMultiplier = 1 - feePct / 100;
-      units = (cash * feeMultiplier) / price;
+      entryFee = cash * (feePct / 100);
+      units = (cash - entryFee) / price;
       entryPrice = price;
       entryDate = candle.date;
       cash = 0;
       transactions.push({ date: candle.date, action: "buy", price });
     } else if (signal?.action === "sell" && units > 0) {
-      const feeMultiplier = 1 - feePct / 100;
-      const proceeds = units * price * feeMultiplier;
+      const exitFee = units * price * (feePct / 100);
+      const proceeds = units * price - exitFee;
       const costBasis = units * entryPrice;
       trades.push({
         entryDate,
         entryPrice,
         exitDate: candle.date,
         exitPrice: price,
+        fee: entryFee + exitFee,
         pnl: proceeds - costBasis,
         pnlPct: ((proceeds - costBasis) / costBasis) * 100,
       });
@@ -59,14 +61,15 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   // Liquidate any open position at the last close so metrics reflect a closed period.
   if (units > 0 && candles.length > 0) {
     const last = candles[candles.length - 1];
-    const feeMultiplier = 1 - feePct / 100;
-    const proceeds = units * last.close * feeMultiplier;
+    const exitFee = units * last.close * (feePct / 100);
+    const proceeds = units * last.close - exitFee;
     const costBasis = units * entryPrice;
     trades.push({
       entryDate,
       entryPrice,
       exitDate: last.date,
       exitPrice: last.close,
+      fee: entryFee + exitFee,
       pnl: proceeds - costBasis,
       pnlPct: ((proceeds - costBasis) / costBasis) * 100,
     });
