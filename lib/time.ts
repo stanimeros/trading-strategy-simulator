@@ -7,10 +7,9 @@ export const DAY_MS = 24 * HOUR_MS;
 // their full history, including the 2018 bear market as extra training-set diversity.
 export const HISTORY_SINCE_MS = Date.UTC(2016, 0, 1);
 
-// Calendar-based train/validation/test boundaries (shared by the optimizer's split and the
-// simulator's default period), not an arbitrary fraction of however much data exists:
-// train = everything before 2024, validation = all of 2024, test = 2025 onward.
-export const TRAIN_VALIDATION_BOUNDARY_MS = Date.UTC(2024, 0, 1);
+// Default start of the simulator's "test period" UI shortcut. The optimizer's own
+// train/validation/test split (lib/backtest/split.ts) is proportional per-asset now,
+// not calendar-based, so this is just a sensible recent-period default for manual runs.
 export const VALIDATION_TEST_BOUNDARY_MS = Date.UTC(2025, 0, 1);
 
 // Rounds "now" down to the hour so repeated calls within the same hour produce the

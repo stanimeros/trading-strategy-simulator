@@ -1,5 +1,4 @@
 import { Candle } from "@/lib/types";
-import { TRAIN_VALIDATION_BOUNDARY_MS, VALIDATION_TEST_BOUNDARY_MS } from "@/lib/time";
 
 export interface CandleSplit {
   train: Candle[];
@@ -7,19 +6,23 @@ export interface CandleSplit {
   test: Candle[];
 }
 
-// Calendar-based split, not an arbitrary fraction of whatever data happens to exist:
-// train = before 2024, validation = all of 2024, test = 2025 onward (held out, never
-// touched during parameter search — this is what a "test" set means).
+const TRAIN_FRACTION = 0.6;
+const VALIDATION_FRACTION = 0.2;
+// test gets the remaining 0.2
+
+// Proportional split of each asset's own history, not fixed calendar boundaries: a
+// calendar cutoff (e.g. "train = before 2024") gives short-history coins like PEPE
+// (listed 2023) a tiny, noisy train set and no real validation/test signal. Splitting
+// by fraction of available candles instead gives every asset a comparable, meaningful
+// train/validation/test — the test slice is still the most recent chunk, held out and
+// never touched during parameter search.
 export function splitCandles(candles: Candle[]): CandleSplit {
-  const train: Candle[] = [];
-  const validation: Candle[] = [];
-  const test: Candle[] = [];
+  const trainEnd = Math.floor(candles.length * TRAIN_FRACTION);
+  const validationEnd = Math.floor(candles.length * (TRAIN_FRACTION + VALIDATION_FRACTION));
 
-  for (const c of candles) {
-    if (c.timestamp < TRAIN_VALIDATION_BOUNDARY_MS) train.push(c);
-    else if (c.timestamp < VALIDATION_TEST_BOUNDARY_MS) validation.push(c);
-    else test.push(c);
-  }
-
-  return { train, validation, test };
+  return {
+    train: candles.slice(0, trainEnd),
+    validation: candles.slice(trainEnd, validationEnd),
+    test: candles.slice(validationEnd),
+  };
 }

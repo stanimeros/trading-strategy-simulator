@@ -30,6 +30,26 @@ const FEE_PRESETS = [
   { id: "kucoin", label: "KuCoin — 0.1% taker", value: 0.1 },
 ];
 
+const SAVED_CONFIG_KEY = "simulator:savedConfig";
+
+interface SavedConfig {
+  assetId: string;
+  strategyId: string;
+  params: Record<string, number>;
+  initialCapital: number;
+  feePresetId: string;
+}
+
+function loadSavedConfig(): SavedConfig | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SAVED_CONFIG_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 interface AssetOption {
   id: string;
   symbol: string;
@@ -79,6 +99,7 @@ function SimulatorInner() {
   const [preloadStatus, setPreloadStatus] = useState<"idle" | "checking" | "done" | "missing">(
     "idle"
   );
+  const [justSaved, setJustSaved] = useState(false);
 
   useEffect(() => {
     fetch("/api/assets")
@@ -89,16 +110,20 @@ function SimulatorInner() {
 
         // Arriving from the optimizer's "View on test period →" link pre-fills
         // asset/strategy/params and auto-runs once the history is confirmed ready.
+        // Falling back to a saved config (from the "Save configuration" button)
+        // only when the URL didn't ask for anything specific.
         const urlAssetId = searchParams.get("assetId");
         const urlStrategyId = searchParams.get("strategyId");
         const urlParamsRaw = searchParams.get("params");
+        const saved = !urlAssetId && !urlStrategyId ? loadSavedConfig() : null;
 
         const initialAsset =
-          data.assets.find((a: AssetOption) => a.id === urlAssetId) ?? data.assets[0];
+          data.assets.find((a: AssetOption) => a.id === (urlAssetId ?? saved?.assetId)) ??
+          data.assets[0];
         if (initialAsset) setAssetId(initialAsset.id);
 
         const initialStrategy =
-          data.strategies.find((s: StrategyOption) => s.id === urlStrategyId) ??
+          data.strategies.find((s: StrategyOption) => s.id === (urlStrategyId ?? saved?.strategyId)) ??
           data.strategies[0];
         if (initialStrategy) {
           setStrategyId(initialStrategy.id);
@@ -110,13 +135,26 @@ function SimulatorInner() {
             } catch {
               // ignore a malformed params query param, fall back to defaults
             }
+          } else if (saved && saved.strategyId === initialStrategy.id) {
+            Object.assign(defaults, saved.params);
           }
           setParams(defaults);
+        }
+        if (saved && !urlAssetId) {
+          setInitialCapital(saved.initialCapital);
+          setFeePresetId(saved.feePresetId);
         }
 
         if (urlAssetId) setAutoRunPending(true);
       });
   }, [searchParams]);
+
+  function saveConfig() {
+    const config: SavedConfig = { assetId, strategyId, params, initialCapital, feePresetId };
+    window.localStorage.setItem(SAVED_CONFIG_KEY, JSON.stringify(config));
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 1500);
+  }
 
   // Checks (rather than assumes) whether this asset's history was downloaded on the
   // Data step — never triggers a download itself.
@@ -155,23 +193,32 @@ function SimulatorInner() {
     setParams(defaults);
   }
 
+  // Rolls a random window inside the test period, applies it to the Start/End
+  // inputs, and runs immediately — no separate "Run" click needed.
   function randomizeWindow() {
     const durationMs = Math.max(HOUR_MS, randomAmount * (randomUnit === "hours" ? HOUR_MS : DAY_MS));
     const { startTime: testStart, endTime: testEnd } = testPeriod;
     const latestStart = Math.max(testStart, testEnd - durationMs);
     const start = testStart + Math.random() * Math.max(0, latestStart - testStart);
+    const end = Math.min(testEnd, start + durationMs);
     setStartInput(toDatetimeLocal(start));
-    setEndInput(toDatetimeLocal(Math.min(testEnd, start + durationMs)));
+    setEndInput(toDatetimeLocal(end));
+    runBacktestRange(start, end);
   }
 
   function useFullTestPeriod() {
     setStartInput(toDatetimeLocal(testPeriod.startTime));
     setEndInput(toDatetimeLocal(testPeriod.endTime));
+    runBacktestRange(testPeriod.startTime, testPeriod.endTime);
   }
 
-  async function runBacktest() {
+  function runBacktest() {
     const startTime = new Date(startInput).getTime();
     const endTime = new Date(endInput).getTime();
+    return runBacktestRange(startTime, endTime);
+  }
+
+  async function runBacktestRange(startTime: number, endTime: number) {
     if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime >= endTime) {
       setError("Start must be before end.");
       return;
@@ -271,9 +318,16 @@ function SimulatorInner() {
         </header>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Configuration</CardTitle>
-            <CardDescription>Pick a strategy, tune the parameters, then run.</CardDescription>
+          <CardHeader className="flex flex-row items-start justify-between gap-4">
+            <div>
+              <CardTitle>Configuration</CardTitle>
+              <CardDescription>
+                Pick a strategy, tune the parameters, then pick a window below to run.
+              </CardDescription>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={saveConfig} className="shrink-0">
+              {justSaved ? "Saved" : "Save configuration"}
+            </Button>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -340,8 +394,20 @@ function SimulatorInner() {
               ))}
             </div>
 
-            <div className="space-y-2 border-t border-border pt-4">
-              <Label>Test window (2025 onward — not used when optimizing)</Label>
+            {selectedStrategy && (
+              <p className="text-xs text-muted-foreground">{selectedStrategy.description}</p>
+            )}
+
+            <div className="space-y-3 border-t border-border pt-4">
+              <div className="flex items-baseline justify-between gap-4 flex-wrap">
+                <Label>Test window (2025 onward — not used when optimizing)</Label>
+                {preloadStatus === "missing" && (
+                  <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
+                    This coin&apos;s data isn&apos;t downloaded — go to the Data step
+                  </Link>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1.5">
                   <Label className="text-xs text-muted-foreground">Duration</Label>
@@ -362,14 +428,24 @@ function SimulatorInner() {
                     <SelectItem value="days">Days</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button type="button" variant="outline" onClick={randomizeWindow}>
-                  Randomize
+                <Button
+                  type="button"
+                  onClick={randomizeWindow}
+                  disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
+                >
+                  {loading ? "Running…" : "Random window"}
                 </Button>
-                <Button type="button" variant="ghost" onClick={useFullTestPeriod}>
-                  Use full test period
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={useFullTestPeriod}
+                  disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
+                >
+                  {loading ? "Running…" : "Full test period"}
                 </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+              <div className="flex flex-wrap items-end gap-4">
                 <div className="flex flex-col gap-1.5">
                   <Label className="text-xs text-muted-foreground">Start</Label>
                   <Input
@@ -386,28 +462,16 @@ function SimulatorInner() {
                     onChange={(e) => setEndInput(e.target.value)}
                   />
                 </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={runBacktest}
+                  disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
+                >
+                  {loading ? "Running…" : "Apply range"}
+                </Button>
               </div>
             </div>
-
-            {selectedStrategy && (
-              <p className="text-xs text-muted-foreground">{selectedStrategy.description}</p>
-            )}
-
-            <Button
-              onClick={runBacktest}
-              disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
-            >
-              {loading ? "Running…" : "Run backtest"}
-            </Button>
-            {preloadStatus === "missing" && (
-              <p className="text-xs text-muted-foreground">
-                This coin&apos;s data isn&apos;t downloaded yet —{" "}
-                <Link href="/data" className="text-primary underline underline-offset-2">
-                  go to the Data step
-                </Link>
-                .
-              </p>
-            )}
 
             {error && <p className="text-sm text-destructive">{error}</p>}
           </CardContent>
