@@ -4,7 +4,7 @@ export const ASSETS: AssetDefinition[] = [
   {
     id: "gold",
     symbol: "XAU",
-    name: "Gold (via PAXG token, tracks spot 1:1)",
+    name: "Gold (PAXG)",
     coingeckoId: "pax-gold",
   },
   {

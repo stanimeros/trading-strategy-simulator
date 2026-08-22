@@ -3,6 +3,32 @@
 import { useEffect, useMemo, useState } from "react";
 import EquityChart from "@/app/components/EquityChart";
 import { BacktestResult, StrategyParamSchema } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 
 interface AssetOption {
   id: string;
@@ -53,7 +79,8 @@ export default function DashboardPage() {
     [strategies, strategyId]
   );
 
-  function handleStrategyChange(id: string) {
+  function handleStrategyChange(id: string | null) {
+    if (!id) return;
     setStrategyId(id);
     const strat = strategies.find((s) => s.id === id);
     const defaults: Record<string, number> = {};
@@ -82,117 +109,127 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 p-6">
+    <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-5xl mx-auto space-y-6">
-        <header>
-          <h1 className="text-2xl font-semibold">Paper Trading Strategy Simulator</h1>
-          <p className="text-sm text-gray-500">
-            Backtest simple strategies against real historical prices. No real money is involved.
+        <header className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold">Trading Strategy Simulator</h1>
+            <Badge variant="secondary">paper trading — no real money</Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Backtest simple strategies against real historical prices.
           </p>
         </header>
 
-        <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <label className="flex flex-col gap-1 text-sm">
-              Asset
-              <select
-                className="border rounded px-2 py-1.5"
-                value={assetId}
-                onChange={(e) => setAssetId(e.target.value)}
-              >
-                {assets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.symbol} — {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <Card>
+          <CardHeader>
+            <CardTitle>Configuration</CardTitle>
+            <CardDescription>Pick an asset and strategy, tune the parameters, then run.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label>Asset</Label>
+                <Select value={assetId} onValueChange={(v) => v && setAssetId(v)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select asset">
+                      {(value: string) => {
+                        const a = assets.find((x) => x.id === value);
+                        return a ? `${a.symbol} — ${a.name}` : value;
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {assets.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.symbol} — {a.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <label className="flex flex-col gap-1 text-sm">
-              Strategy
-              <select
-                className="border rounded px-2 py-1.5"
-                value={strategyId}
-                onChange={(e) => handleStrategyChange(e.target.value)}
-              >
-                {strategies.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <div className="flex flex-col gap-1.5">
+                <Label>Strategy</Label>
+                <Select value={strategyId} onValueChange={handleStrategyChange}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select strategy">
+                      {(value: string) => strategies.find((s) => s.id === value)?.name ?? value}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {strategies.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <label className="flex flex-col gap-1 text-sm">
-              Backtest period (days)
-              <input
-                type="number"
-                min={7}
-                max={90}
-                className="border rounded px-2 py-1.5"
-                value={days}
-                onChange={(e) => setDays(Number(e.target.value))}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-sm">
-              Initial capital ($)
-              <input
-                type="number"
-                min={1}
-                className="border rounded px-2 py-1.5"
-                value={initialCapital}
-                onChange={(e) => setInitialCapital(Number(e.target.value))}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-sm">
-              Fee per trade (%)
-              <input
-                type="number"
-                min={0}
-                step={0.05}
-                className="border rounded px-2 py-1.5"
-                value={feePct}
-                onChange={(e) => setFeePct(Number(e.target.value))}
-              />
-            </label>
-
-            {selectedStrategy?.paramSchema.map((schema) => (
-              <label key={schema.key} className="flex flex-col gap-1 text-sm">
-                {schema.label}
-                <input
+              <div className="flex flex-col gap-1.5">
+                <Label>Backtest period (days)</Label>
+                <Input
                   type="number"
-                  min={schema.min}
-                  max={schema.max}
-                  step={schema.step}
-                  className="border rounded px-2 py-1.5"
-                  value={params[schema.key] ?? schema.default}
-                  onChange={(e) =>
-                    setParams((p) => ({ ...p, [schema.key]: Number(e.target.value) }))
-                  }
+                  min={7}
+                  max={90}
+                  value={days}
+                  onChange={(e) => setDays(Number(e.target.value))}
                 />
-              </label>
-            ))}
-          </div>
+              </div>
 
-          {selectedStrategy && (
-            <p className="text-xs text-gray-500">{selectedStrategy.description}</p>
-          )}
+              <div className="flex flex-col gap-1.5">
+                <Label>Initial capital ($)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={initialCapital}
+                  onChange={(e) => setInitialCapital(Number(e.target.value))}
+                />
+              </div>
 
-          <button
-            onClick={runBacktest}
-            disabled={loading || !assetId || !strategyId}
-            className="bg-gray-900 text-white rounded px-4 py-2 text-sm font-medium disabled:opacity-50"
-          >
-            {loading ? "Running…" : "Run backtest"}
-          </button>
+              <div className="flex flex-col gap-1.5">
+                <Label>Fee per trade (%)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={0.05}
+                  value={feePct}
+                  onChange={(e) => setFeePct(Number(e.target.value))}
+                />
+              </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
-        </section>
+              {selectedStrategy?.paramSchema.map((schema) => (
+                <div key={schema.key} className="flex flex-col gap-1.5">
+                  <Label>{schema.label}</Label>
+                  <Input
+                    type="number"
+                    min={schema.min}
+                    max={schema.max}
+                    step={schema.step}
+                    value={params[schema.key] ?? schema.default}
+                    onChange={(e) =>
+                      setParams((p) => ({ ...p, [schema.key]: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+
+            {selectedStrategy && (
+              <p className="text-xs text-muted-foreground">{selectedStrategy.description}</p>
+            )}
+
+            <Button onClick={runBacktest} disabled={loading || !assetId || !strategyId}>
+              {loading ? "Running…" : "Run backtest"}
+            </Button>
+
+            {error && <p className="text-sm text-destructive">{error}</p>}
+          </CardContent>
+        </Card>
 
         {result && (
-          <section className="space-y-6">
+          <div className="space-y-6">
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <StatCard label="Final balance" value={`$${result.finalBalance.toFixed(2)}`} />
               <StatCard
@@ -210,47 +247,80 @@ export default function DashboardPage() {
               <StatCard label="# Trades" value={String(result.numTrades)} />
             </div>
 
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-5">
-              <h2 className="text-sm font-medium mb-3">Equity curve</h2>
-              <EquityChart points={result.equityCurve} />
-            </div>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Equity curve</CardTitle>
+                <CardDescription>
+                  Green markers = bought, red markers = sold. Hover a marker for the exact date.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <EquityChart points={result.equityCurve} transactions={result.transactions} />
+              </CardContent>
+            </Card>
 
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 overflow-x-auto">
-              <h2 className="text-sm font-medium mb-3">Trade log</h2>
-              {result.trades.length === 0 ? (
-                <p className="text-sm text-gray-500">No trades were triggered in this period.</p>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-500 border-b">
-                      <th className="py-1.5 pr-4">Entry date</th>
-                      <th className="py-1.5 pr-4">Entry price</th>
-                      <th className="py-1.5 pr-4">Exit date</th>
-                      <th className="py-1.5 pr-4">Exit price</th>
-                      <th className="py-1.5 pr-4">P&amp;L</th>
-                      <th className="py-1.5 pr-4">P&amp;L %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.trades.map((t, i) => (
-                      <tr key={i} className="border-b last:border-0">
-                        <td className="py-1.5 pr-4">{t.entryDate}</td>
-                        <td className="py-1.5 pr-4">${t.entryPrice.toFixed(4)}</td>
-                        <td className="py-1.5 pr-4">{t.exitDate}</td>
-                        <td className="py-1.5 pr-4">${t.exitPrice.toFixed(4)}</td>
-                        <td className={`py-1.5 pr-4 ${t.pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
-                          ${t.pnl.toFixed(2)}
-                        </td>
-                        <td className={`py-1.5 pr-4 ${t.pnlPct >= 0 ? "text-green-600" : "text-red-600"}`}>
-                          {t.pnlPct.toFixed(2)}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </section>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Trade log</CardTitle>
+                <CardDescription>Every buy/sell pair the strategy made, in order.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {result.trades.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No trades were triggered in this period.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>#</TableHead>
+                        <TableHead>Bought on</TableHead>
+                        <TableHead>Buy price</TableHead>
+                        <TableHead>Sold on</TableHead>
+                        <TableHead>Sell price</TableHead>
+                        <TableHead>P&amp;L</TableHead>
+                        <TableHead>P&amp;L %</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.trades.map((t, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="text-muted-foreground">{i + 1}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className="border-green-500/40 text-green-500"
+                              >
+                                BUY
+                              </Badge>
+                              {t.entryDate}
+                            </div>
+                          </TableCell>
+                          <TableCell>${t.entryPrice.toFixed(4)}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <Badge variant="outline" className="border-red-500/40 text-red-500">
+                                SELL
+                              </Badge>
+                              {t.exitDate}
+                            </div>
+                          </TableCell>
+                          <TableCell>${t.exitPrice.toFixed(4)}</TableCell>
+                          <TableCell className={t.pnl >= 0 ? "text-green-500" : "text-red-500"}>
+                            ${t.pnl.toFixed(2)}
+                          </TableCell>
+                          <TableCell className={t.pnlPct >= 0 ? "text-green-500" : "text-red-500"}>
+                            {t.pnlPct.toFixed(2)}%
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </div>
@@ -267,11 +337,17 @@ function StatCard({
   positive?: boolean;
 }) {
   const color =
-    positive === undefined ? "text-gray-900" : positive ? "text-green-600" : "text-red-600";
+    positive === undefined
+      ? "text-foreground"
+      : positive
+        ? "text-green-500"
+        : "text-red-500";
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3">
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-lg font-semibold ${color}`}>{value}</div>
-    </div>
+    <Card size="sm">
+      <CardContent>
+        <div className="text-xs text-muted-foreground">{label}</div>
+        <div className={`text-lg font-semibold ${color}`}>{value}</div>
+      </CardContent>
+    </Card>
   );
 }

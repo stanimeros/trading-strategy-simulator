@@ -1,4 +1,4 @@
-import { AssetDefinition, BacktestResult, Candle, Signal, Trade } from "@/lib/types";
+import { AssetDefinition, BacktestResult, Candle, Signal, Trade, Transaction } from "@/lib/types";
 
 export interface BacktestOptions {
   asset: AssetDefinition;
@@ -20,6 +20,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   let entryDate = "";
 
   const trades: Trade[] = [];
+  const transactions: Transaction[] = [];
   const equityCurve: { date: string; equity: number }[] = [];
 
   for (let i = 0; i < candles.length; i++) {
@@ -33,6 +34,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
       entryPrice = price;
       entryDate = candle.date;
       cash = 0;
+      transactions.push({ date: candle.date, action: "buy", price });
     } else if (signal?.action === "sell" && units > 0) {
       const feeMultiplier = 1 - feePct / 100;
       const proceeds = units * price * feeMultiplier;
@@ -47,6 +49,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
       });
       cash = proceeds;
       units = 0;
+      transactions.push({ date: candle.date, action: "sell", price });
     }
 
     const equity = units > 0 ? units * price : cash;
@@ -70,6 +73,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     cash = proceeds;
     units = 0;
     if (equityCurve.length > 0) equityCurve[equityCurve.length - 1].equity = cash;
+    transactions.push({ date: last.date, action: "sell", price: last.close });
   }
 
   const finalBalance = cash;
@@ -113,6 +117,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
     winRate,
     numTrades: trades.length,
     trades,
+    transactions,
     equityCurve,
     candles,
   };

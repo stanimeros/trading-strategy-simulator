@@ -43,6 +43,12 @@ export interface Trade {
   pnlPct: number;
 }
 
+export interface Transaction {
+  date: string;
+  action: "buy" | "sell";
+  price: number;
+}
+
 export interface BacktestResult {
   asset: AssetDefinition;
   strategyId: string;
@@ -56,6 +62,7 @@ export interface BacktestResult {
   winRate: number;
   numTrades: number;
   trades: Trade[];
+  transactions: Transaction[];
   equityCurve: { date: string; equity: number }[];
   candles: Candle[];
 }
