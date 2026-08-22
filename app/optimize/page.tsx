@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
@@ -125,6 +126,8 @@ function flattenMatrix(matrix: OptimizeMatrixEntry[]): FlatRow[] {
 }
 
 export default function OptimizePage() {
+  const router = useRouter();
+  const [gateChecked, setGateChecked] = useState(false);
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
   // Must start empty on both server and client — the very first client render happens
   // during hydration and has to match the server's HTML exactly. localStorage is only
@@ -142,6 +145,34 @@ export default function OptimizePage() {
       .then((r) => r.json())
       .then((data) => setStrategies(data.strategies ?? []));
   }, []);
+
+  // Optimizing needs every coin's history downloaded first — bounce back to step 1
+  // instead of rendering a step that has nothing to work with yet.
+  useEffect(() => {
+    fetch("/api/assets")
+      .then((r) => r.json())
+      .then(async (data) => {
+        const assetIds: string[] = (data.assets ?? []).map((a: { id: string }) => a.id);
+        if (assetIds.length === 0) {
+          router.replace("/data");
+          return;
+        }
+        const results = await Promise.all(
+          assetIds.map((id) =>
+            fetch(`/api/history/preload?assetId=${id}`)
+              .then((r) => r.json())
+              .then((d) => Boolean(d.cached))
+              .catch(() => false)
+          )
+        );
+        if (results.every(Boolean)) {
+          setGateChecked(true);
+        } else {
+          router.replace("/data");
+        }
+      })
+      .catch(() => router.replace("/data"));
+  }, [router]);
 
   // The last completed run lives on the server (same data behind it as the candle cache),
   // not per-browser — so anyone hitting this app sees the same results without waiting.
@@ -228,6 +259,8 @@ export default function OptimizePage() {
 
   const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
   const best = sortedRows[0];
+
+  if (!gateChecked) return null;
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">

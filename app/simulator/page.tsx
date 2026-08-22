@@ -1,11 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import BacktestSummary from "@/app/components/BacktestSummary";
 import { BacktestResult, StrategyParamSchema } from "@/lib/types";
-import { VALIDATION_TEST_BOUNDARY_MS, HOUR_MS, DAY_MS } from "@/lib/time";
+import { VALIDATION_TEST_BOUNDARY_MS, DAY_MS } from "@/lib/time";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -69,14 +69,37 @@ function toDatetimeLocal(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function fullTestPeriod() {
+function toDateLabel(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+// Placeholder shown until the asset's actual test-set boundaries (the last 20% of its
+// history, per lib/backtest/split.ts) come back from the preload check below.
+function fallbackTestPeriod() {
   return { startTime: VALIDATION_TEST_BOUNDARY_MS, endTime: Date.now() };
 }
 
 function SimulatorInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [assets, setAssets] = useState<AssetOption[]>([]);
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
+  const [gateChecked, setGateChecked] = useState(false);
+
+  // The simulator only makes sense once optimization has actually run — otherwise
+  // there's nothing to "confirm" here. Bounce back to step 2 instead of rendering.
+  useEffect(() => {
+    fetch("/api/optimize")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.cached || !(data.matrix ?? []).length) {
+          router.replace("/optimize");
+        } else {
+          setGateChecked(true);
+        }
+      })
+      .catch(() => router.replace("/optimize"));
+  }, [router]);
 
   const [assetId, setAssetId] = useState("");
   const [strategyId, setStrategyId] = useState("");
@@ -85,11 +108,10 @@ function SimulatorInner() {
   const [initialCapital, setInitialCapital] = useState(1000);
   const [feePresetId, setFeePresetId] = useState("binance");
 
-  const testPeriod = useMemo(() => fullTestPeriod(), []);
+  const [testPeriod, setTestPeriod] = useState(() => fallbackTestPeriod());
   const [startInput, setStartInput] = useState(() => toDatetimeLocal(testPeriod.startTime));
   const [endInput, setEndInput] = useState(() => toDatetimeLocal(testPeriod.endTime));
-  const [randomAmount, setRandomAmount] = useState(30);
-  const [randomUnit, setRandomUnit] = useState<"hours" | "days">("days");
+  const [randomWeeks, setRandomWeeks] = useState(1);
 
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -167,7 +189,12 @@ function SimulatorInner() {
     fetch(`/api/history/preload?assetId=${assetId}`)
       .then((r) => r.json())
       .then((data) => {
-        if (!cancelled) setPreloadStatus(data.cached ? "done" : "missing");
+        if (cancelled) return;
+        setPreloadStatus(data.cached ? "done" : "missing");
+        const nextTestPeriod = data.testRange ?? fallbackTestPeriod();
+        setTestPeriod(nextTestPeriod);
+        setStartInput(toDatetimeLocal(nextTestPeriod.startTime));
+        setEndInput(toDatetimeLocal(nextTestPeriod.endTime));
       })
       .catch(() => {
         if (!cancelled) setPreloadStatus("missing");
@@ -196,7 +223,7 @@ function SimulatorInner() {
   // Rolls a random window inside the test period, applies it to the Start/End
   // inputs, and runs immediately — no separate "Run" click needed.
   function randomizeWindow() {
-    const durationMs = Math.max(HOUR_MS, randomAmount * (randomUnit === "hours" ? HOUR_MS : DAY_MS));
+    const durationMs = randomWeeks * 7 * DAY_MS;
     const { startTime: testStart, endTime: testEnd } = testPeriod;
     const latestStart = Math.max(testStart, testEnd - durationMs);
     const start = testStart + Math.random() * Math.max(0, latestStart - testStart);
@@ -267,6 +294,8 @@ function SimulatorInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRunPending, preloadStatus, assetId, strategyId]);
 
+  if (!gateChecked) return null;
+
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-[1600px] mx-auto space-y-6">
@@ -277,8 +306,8 @@ function SimulatorInner() {
               <Badge variant="secondary">3 of 3</Badge>
             </div>
             <p className="text-sm text-muted-foreground max-w-3xl">
-              Run a strategy on unseen data (from 2025 onward) and see how it would have
-              performed, with a full equity curve and trade log.
+              Run a strategy on unseen data and see how it would have performed, with a
+              full equity curve and trade log.
             </p>
             <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
               ← Back to optimizer
@@ -400,7 +429,10 @@ function SimulatorInner() {
 
             <div className="space-y-3 border-t border-border pt-4">
               <div className="flex items-baseline justify-between gap-4 flex-wrap">
-                <Label>Test window (2025 onward — not used when optimizing)</Label>
+                <Label>
+                  Test window ({toDateLabel(testPeriod.startTime)} to{" "}
+                  {toDateLabel(testPeriod.endTime)})
+                </Label>
                 {preloadStatus === "missing" && (
                   <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
                     This coin&apos;s data isn&apos;t downloaded — go to the Data step
@@ -411,23 +443,21 @@ function SimulatorInner() {
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1.5">
                   <Label className="text-xs text-muted-foreground">Duration</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    className="w-24"
-                    value={randomAmount}
-                    onChange={(e) => setRandomAmount(Number(e.target.value))}
-                  />
+                  <Select
+                    value={String(randomWeeks)}
+                    onValueChange={(v) => v && setRandomWeeks(Number(v))}
+                  >
+                    <SelectTrigger className="w-32">
+                      <SelectValue>{(value: string) => `${value} week${value === "1" ? "" : "s"}`}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1 week</SelectItem>
+                      <SelectItem value="2">2 weeks</SelectItem>
+                      <SelectItem value="3">3 weeks</SelectItem>
+                      <SelectItem value="4">4 weeks</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
-                <Select value={randomUnit} onValueChange={(v) => v && setRandomUnit(v as "hours" | "days")}>
-                  <SelectTrigger className="w-28">
-                    <SelectValue>{(value: string) => (value === "hours" ? "Hours" : "Days")}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="hours">Hours</SelectItem>
-                    <SelectItem value="days">Days</SelectItem>
-                  </SelectContent>
-                </Select>
                 <Button
                   type="button"
                   onClick={randomizeWindow}
