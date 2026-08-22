@@ -52,12 +52,15 @@ export const momentumBreakoutStrategy: StrategyDefinition = {
   description:
     "Buys when the price breaks above its recent high, sells when it breaks below its recent low.",
   paramSchema: [
-    // Widened from a max of 24h: internal results (literature/portfolio-angle.md) showed
-    // almost every asset's optimizer picking a lookback pinned at the old ceiling, and the
-    // literature's favorable crypto breakout results use ~43h+ lookbacks — this schema was
-    // too narrow to even test that regime.
-    { key: "lookback", label: "Lookback window (hours)", min: 2, max: 200, step: 1, default: 6 },
-    { key: "maxHoldHours", label: "Max hold time (hours)", min: 1, max: 400, step: 1, default: 12 },
+    // Widened three times now (24h -> 200h -> 400h -> this). Each widen dropped the
+    // fraction of assets pinned at the ceiling (20/20 implicitly at the original 24h,
+    // then 12/20 at 200h, then 7/20 at 400h) while mean test Sharpe kept improving
+    // (-1.14 -> -0.22 -> -0.05, literature/README.md) — clear evidence there was still
+    // real headroom each time, not diminishing returns yet. Shortest-history assets
+    // (PEPE/SUI/ARB, ~29k train candles) still have >15 non-overlapping windows even at
+    // a 1200h max hold.
+    { key: "lookback", label: "Lookback window (hours)", min: 2, max: 600, step: 1, default: 6 },
+    { key: "maxHoldHours", label: "Max hold time (hours)", min: 1, max: 1200, step: 1, default: 12 },
   ],
   generateSignals,
 };

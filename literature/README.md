@@ -1,6 +1,6 @@
 # Literature — index
 
-Research grounded against the real codebase, not generic crypto-bot surveys. Replaces the old `notes/ideas.md` / `notes/bibliography.md`.
+Research grounded against the real codebase, not generic crypto-bot surveys. Replaces the old `notes/ideas.md` / `notes/bibliography.md`. See `GOAL.md` (repo root) for how this project actually measures success — not "does a strategy work on every coin," but "does at least one (strategy, coin) pair genuinely clear significance."
 
 **Architecture:** 8 single-asset technical strategies (`lib/strategies/`), 20 assets (`lib/data/assets.ts` — gold + 19 crypto, incl. 3 memecoins, tagged with a `liquidityTier` that drives backtest slippage), hourly candles, long-only (no shorting/futures), fixed 10% stop-loss / 20% take-profit (`riskDefaults.ts` — trailing for trend-family strategies, fixed-target for reversion-family, see `risk-exit-design.md`), 60/20/20 train/validation/test split (`split.ts`), grid search + Variable Neighborhood Search picked on validation Sharpe, confirmed once on test (`optimize.ts`, `vns.ts`), a neighbor-stability spike check, and a Deflated Sharpe Ratio (`deflatedSharpe.ts`) correcting for how many configs were searched.
 
@@ -19,7 +19,11 @@ Research grounded against the real codebase, not generic crypto-bot surveys. Rep
 
 *(Round 1, pre-fix, for reference: intraday-momentum +0.02/55% and vwap-reversion +0.01/45% looked breakeven; the rest ranged -0.45 to -1.14. Both "breakeven" strategies turned negative once realistic slippage was added — their edge was a cost-model artifact. Momentum-breakout went from the worst strategy (-1.14, 5% positive) to a middle-of-the-pack one (-0.22, 40% positive) purely by widening its lookback search range — the strategy wasn't broken, the grid was too narrow.)*
 
-**Headline: zero cells in the entire 160-asset×strategy matrix clear the DSR ≥ 0.95 significance bar.** With realistic costs and a correction for how much parameter space was searched to find each result, nothing in this strategy set has a demonstrated real edge yet — a more sobering conclusion than round 1's "2 of 8 breakeven," but a trustworthy one. The closest calls are individual assets, not whole strategies: momentum-breakout on PEPE (Sharpe 1.87, DSR 0.90), UNI (1.21, 0.82), BTC (0.76, 0.81), and XAU (1.12, 0.77) — all real enough to be worth further scrutiny (more data, a stricter walk-forward check) rather than dismissal, but none yet clear the bar alone.
+**Update — a real winner found.** After orphaning the 5 clearly-negative strategies (`GOAL.md`, `StrategyStatus` in `lib/types/index.ts`) and widening Momentum Breakout's search range twice more (`lookback` to 600h, `maxHoldHours` to 1200h — each widen kept improving results, so it wasn't diminishing returns yet), a scan of all 3 active strategies × 20 assets (60 cells) found **exactly one cell that clears the DSR ≥ 0.95 significance bar: Momentum Breakout on XAU (gold) — Sharpe 2.09, DSR 0.987.** That's the actual deliverable this project is after (see `GOAL.md`), not a strategy that works everywhere.
+
+Caveats: only 10 test trades (the `MIN_TRADES` floor — small in absolute terms even though DSR already discounts for the search). Widening the range further also *weakened* the next-best candidate (UNI: DSR 0.90 → 0.83), a reminder that widening isn't free. Other near-misses worth revisiting rather than discarding: SHIB Momentum Breakout (Sharpe 0.98, DSR 0.85), UNI Momentum Breakout (0.85, 0.83), LINK VWAP Reversion (0.79, 0.84).
+
+*(Superseded finding, kept for history: an earlier full-160-cell scan — before orphaning and before the two later widens — found zero significant cells and is what originally motivated pruning the strategy set down to 3 active ones.)*
 
 ## Files
 

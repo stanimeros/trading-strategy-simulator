@@ -319,6 +319,7 @@ export default function OptimizePage() {
                     // of trades going well/badly swings it wildly (e.g. PEPE's 2.3 Sharpe on
                     // just 5 test trades collapsed to noise the moment more coins were added).
                     const lowSample = r.test.numTrades < 30;
+                    const notSignificant = r.test.sharpeRatio > 0 && r.deflatedSharpe < 0.95;
                     const strategyMeta = strategies.find((s) => s.id === r.strategyId);
                     return (
                       <Fragment key={key}>
@@ -354,6 +355,7 @@ export default function OptimizePage() {
                                 <Badge
                                   variant="outline"
                                   className="border-yellow-500/40 text-yellow-500"
+                                  title="Great on train, loses on test"
                                 >
                                   overfit
                                 </Badge>
@@ -362,25 +364,27 @@ export default function OptimizePage() {
                                 <Badge
                                   variant="outline"
                                   className="border-orange-500/40 text-orange-500"
+                                  title="Fewer than 30 test trades"
                                 >
-                                  low sample ({r.test.numTrades} trades)
+                                  thin ({r.test.numTrades})
                                 </Badge>
                               )}
                               {r.stability.isSpike && (
                                 <Badge
                                   variant="outline"
                                   className="border-red-500/40 text-red-500"
+                                  title="Isolated parameter spike, not a stable basin"
                                 >
                                   unstable
                                 </Badge>
                               )}
-                              {r.test.sharpeRatio > 0 && r.deflatedSharpe < 0.95 && (
+                              {notSignificant && (
                                 <Badge
                                   variant="outline"
                                   className="border-red-500/40 text-red-500"
-                                  title="Deflated Sharpe Ratio — accounts for how many parameter configs were searched to find this result"
+                                  title="Deflated Sharpe Ratio — accounts for how many configs were searched"
                                 >
-                                  not significant (DSR {r.deflatedSharpe.toFixed(2)})
+                                  DSR {r.deflatedSharpe.toFixed(2)}
                                 </Badge>
                               )}
                             </div>
