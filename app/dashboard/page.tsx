@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
 
 const FEE_PRESETS = [
   { id: "binance", label: "Binance — 0.1% taker", value: 0.1 },
@@ -166,9 +167,12 @@ export default function DashboardPage() {
               <Badge variant="secondary">paper trading — no real money</Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              Runs a strategy candle-by-candle over the last 90 days of hourly prices, using only
+              Runs a strategy candle-by-candle over its full hourly history since 2020, using only
               data available at that point in time — no lookahead.
             </p>
+            <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
+              Optimize parameters across coins & strategies →
+            </Link>
           </div>
 
           <div className="flex flex-col items-end gap-1">
@@ -197,7 +201,7 @@ export default function DashboardPage() {
                 disabled={!assetId || preloadStatus === "loading" || preloadStatus === "checking"}
                 onClick={preloadHistory}
               >
-                {preloadStatus === "loading" ? "Downloading…" : "Download 90-day history"}
+                {preloadStatus === "loading" ? "Downloading…" : "Download full history"}
               </Button>
             </div>
             {preloadStatus === "checking" && (
@@ -298,11 +302,11 @@ export default function DashboardPage() {
               onClick={runBacktest}
               disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
             >
-              {loading ? "Running…" : "Run backtest (last 90 days)"}
+              {loading ? "Running…" : "Run backtest (full history)"}
             </Button>
             {preloadStatus !== "done" && preloadStatus !== "checking" && (
               <p className="text-xs text-muted-foreground">
-                Download the 90-day history for this asset before running.
+                Download this asset&apos;s history before running.
               </p>
             )}
 
