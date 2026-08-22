@@ -37,19 +37,37 @@ export async function getFullHistory(assetId: string): Promise<Candle[]> {
 
   let candles: Candle[];
   if (onDisk && onDisk.length > 0) {
+    const firstTimestamp = onDisk[0].timestamp;
     const lastTimestamp = onDisk[onDisk.length - 1].timestamp;
-    if (lastTimestamp >= nowHour) {
-      candles = onDisk;
-    } else {
-      const gapStart = lastTimestamp + HOUR_MS;
+    let combined = onDisk;
+    let changed = false;
+
+    // Backfill an earlier start (e.g. HISTORY_SINCE_MS moved back) — the cache on disk
+    // only ever grew forward from whatever start was in effect when it was first written.
+    if (sinceStart < firstTimestamp) {
+      const earlierCandles = await getBinanceHistoricalCandles(
+        asset.binanceSymbol,
+        sinceStart,
+        firstTimestamp - HOUR_MS
+      );
+      if (earlierCandles.length > 0) {
+        combined = [...earlierCandles, ...combined];
+        changed = true;
+      }
+    }
+
+    if (lastTimestamp < nowHour) {
       const freshCandles = await getBinanceHistoricalCandles(
         asset.binanceSymbol,
-        gapStart,
+        lastTimestamp + HOUR_MS,
         nowHour
       );
-      candles = [...onDisk, ...freshCandles];
-      writeCandleCache(assetId, candles);
+      combined = [...combined, ...freshCandles];
+      changed = true;
     }
+
+    candles = combined;
+    if (changed) writeCandleCache(assetId, candles);
   } else {
     candles = await getBinanceHistoricalCandles(asset.binanceSymbol, sinceStart, nowHour);
     writeCandleCache(assetId, candles);

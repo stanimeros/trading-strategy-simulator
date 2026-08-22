@@ -1,9 +1,11 @@
 export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
 
-// Earliest we ask Binance for — most pairs won't have data this far back (e.g. SHIB only
-// lists in 2021) and Binance simply returns from whatever its earliest candle is.
-export const HISTORY_SINCE_MS = Date.UTC(2020, 0, 1);
+// Earliest we ask Binance for — before Binance itself existed (launched mid-2017), so every
+// pair simply returns from its own actual first candle. Costs nothing for newer listings
+// (e.g. SHIB in 2021, PEPE in 2023) and gets legacy coins (BTC, ETH, LTC, XRP, ADA, DOGE)
+// their full history, including the 2018 bear market as extra training-set diversity.
+export const HISTORY_SINCE_MS = Date.UTC(2016, 0, 1);
 
 // Calendar-based train/validation/test boundaries (shared by the optimizer's split and the
 // simulator's default period), not an arbitrary fraction of however much data exists:
