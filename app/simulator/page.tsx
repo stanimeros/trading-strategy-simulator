@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import BacktestSummary from "@/app/components/BacktestSummary";
+import PageLoading from "@/app/components/PageLoading";
 import { BacktestResult, StrategyParamSchema } from "@/lib/types";
 import { VALIDATION_TEST_BOUNDARY_MS, DAY_MS } from "@/lib/time";
 import { Button } from "@/components/ui/button";
@@ -294,7 +296,10 @@ function SimulatorInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRunPending, preloadStatus, assetId, strategyId]);
 
-  if (!gateChecked) return null;
+  if (!gateChecked) return <PageLoading message="Checking optimization results…" />;
+  if (assets.length === 0 || strategies.length === 0) {
+    return <PageLoading message="Loading assets and strategies…" />;
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
@@ -507,7 +512,25 @@ function SimulatorInner() {
           </CardContent>
         </Card>
 
-        {result && (
+        {loading && (
+          <Card>
+            <CardContent className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Running backtest…
+            </CardContent>
+          </Card>
+        )}
+
+        {!loading && autoRunPending && preloadStatus !== "done" && (
+          <Card>
+            <CardContent className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading configuration from optimizer…
+            </CardContent>
+          </Card>
+        )}
+
+        {!loading && result && (
           <BacktestSummary
             finalBalance={result.finalBalance}
             totalReturnPct={result.totalReturnPct}

@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import PageLoading from "@/app/components/PageLoading";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
 import { StrategyParamSchema } from "@/lib/types";
@@ -201,7 +202,8 @@ export default function OptimizePage() {
   // low-sample rows so "best fit" doesn't land on a fluke (see the lowSample badge below).
   const best = sortedRows.find((r) => r.test.numTrades >= 30);
 
-  if (!gateChecked) return null;
+  if (!gateChecked) return <PageLoading message="Checking downloaded data…" />;
+  if (strategies.length === 0) return <PageLoading message="Loading strategies…" />;
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
