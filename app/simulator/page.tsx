@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import BacktestSummary from "@/app/components/BacktestSummary";
 import { BacktestResult, StrategyParamSchema } from "@/lib/types";
+import { VALIDATION_TEST_BOUNDARY_MS, HOUR_MS, DAY_MS } from "@/lib/time";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,7 +24,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import Link from "next/link";
 
 const FEE_PRESETS = [
   { id: "binance", label: "Binance — 0.1% taker", value: 0.1 },
@@ -41,7 +43,18 @@ interface StrategyOption {
   paramSchema: StrategyParamSchema[];
 }
 
-export default function DashboardPage() {
+function toDatetimeLocal(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fullTestPeriod() {
+  return { startTime: VALIDATION_TEST_BOUNDARY_MS, endTime: Date.now() };
+}
+
+function SimulatorInner() {
+  const searchParams = useSearchParams();
   const [assets, setAssets] = useState<AssetOption[]>([]);
   const [strategies, setStrategies] = useState<StrategyOption[]>([]);
 
@@ -52,14 +65,20 @@ export default function DashboardPage() {
   const [initialCapital, setInitialCapital] = useState(1000);
   const [feePresetId, setFeePresetId] = useState("binance");
 
+  const testPeriod = useMemo(fullTestPeriod, []);
+  const [startInput, setStartInput] = useState(() => toDatetimeLocal(testPeriod.startTime));
+  const [endInput, setEndInput] = useState(() => toDatetimeLocal(testPeriod.endTime));
+  const [randomAmount, setRandomAmount] = useState(30);
+  const [randomUnit, setRandomUnit] = useState<"hours" | "days">("days");
+
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [autoRunPending, setAutoRunPending] = useState(false);
 
-  const [preloadStatus, setPreloadStatus] = useState<"idle" | "checking" | "loading" | "done" | "error">(
+  const [preloadStatus, setPreloadStatus] = useState<"idle" | "checking" | "done" | "missing">(
     "idle"
   );
-  const [preloadCount, setPreloadCount] = useState(0);
 
   useEffect(() => {
     fetch("/api/assets")
@@ -67,18 +86,40 @@ export default function DashboardPage() {
       .then((data) => {
         setAssets(data.assets);
         setStrategies(data.strategies);
-        if (data.assets[0]) setAssetId(data.assets[0].id);
-        if (data.strategies[0]) {
-          setStrategyId(data.strategies[0].id);
+
+        // Arriving from the optimizer's "View on test period →" link pre-fills
+        // asset/strategy/params and auto-runs once the history is confirmed ready.
+        const urlAssetId = searchParams.get("assetId");
+        const urlStrategyId = searchParams.get("strategyId");
+        const urlParamsRaw = searchParams.get("params");
+
+        const initialAsset =
+          data.assets.find((a: AssetOption) => a.id === urlAssetId) ?? data.assets[0];
+        if (initialAsset) setAssetId(initialAsset.id);
+
+        const initialStrategy =
+          data.strategies.find((s: StrategyOption) => s.id === urlStrategyId) ??
+          data.strategies[0];
+        if (initialStrategy) {
+          setStrategyId(initialStrategy.id);
           const defaults: Record<string, number> = {};
-          for (const s of data.strategies[0].paramSchema) defaults[s.key] = s.default;
+          for (const s of initialStrategy.paramSchema) defaults[s.key] = s.default;
+          if (urlParamsRaw) {
+            try {
+              Object.assign(defaults, JSON.parse(urlParamsRaw));
+            } catch {
+              // ignore a malformed params query param, fall back to defaults
+            }
+          }
           setParams(defaults);
         }
-      });
-  }, []);
 
-  // Re-checks (rather than assumes) the server-side cache whenever the asset changes —
-  // this is what makes the "downloaded" state survive a page refresh.
+        if (urlAssetId) setAutoRunPending(true);
+      });
+  }, [searchParams]);
+
+  // Checks (rather than assumes) whether this asset's history was downloaded on the
+  // Data step — never triggers a download itself.
   useEffect(() => {
     if (!assetId) return;
     let cancelled = false;
@@ -88,16 +129,10 @@ export default function DashboardPage() {
     fetch(`/api/history/preload?assetId=${assetId}`)
       .then((r) => r.json())
       .then((data) => {
-        if (cancelled) return;
-        if (data.cached) {
-          setPreloadCount(data.candleCount);
-          setPreloadStatus("done");
-        } else {
-          setPreloadStatus("idle");
-        }
+        if (!cancelled) setPreloadStatus(data.cached ? "done" : "missing");
       })
       .catch(() => {
-        if (!cancelled) setPreloadStatus("idle");
+        if (!cancelled) setPreloadStatus("missing");
       });
     return () => {
       cancelled = true;
@@ -120,24 +155,28 @@ export default function DashboardPage() {
     setParams(defaults);
   }
 
-  async function preloadHistory() {
-    setPreloadStatus("loading");
-    try {
-      const res = await fetch("/api/history/preload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assetId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Preload failed");
-      setPreloadCount(data.candleCount);
-      setPreloadStatus("done");
-    } catch {
-      setPreloadStatus("error");
-    }
+  function randomizeWindow() {
+    const durationMs = Math.max(HOUR_MS, randomAmount * (randomUnit === "hours" ? HOUR_MS : DAY_MS));
+    const { startTime: testStart, endTime: testEnd } = testPeriod;
+    const latestStart = Math.max(testStart, testEnd - durationMs);
+    const start = testStart + Math.random() * Math.max(0, latestStart - testStart);
+    setStartInput(toDatetimeLocal(start));
+    setEndInput(toDatetimeLocal(Math.min(testEnd, start + durationMs)));
+  }
+
+  function useFullTestPeriod() {
+    setStartInput(toDatetimeLocal(testPeriod.startTime));
+    setEndInput(toDatetimeLocal(testPeriod.endTime));
   }
 
   async function runBacktest() {
+    const startTime = new Date(startInput).getTime();
+    const endTime = new Date(endInput).getTime();
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime >= endTime) {
+      setError("Start must be before end.");
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setResult(null);
@@ -145,7 +184,15 @@ export default function DashboardPage() {
       const res = await fetch("/api/backtest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assetId, strategyId, params, initialCapital, feePct }),
+        body: JSON.stringify({
+          assetId,
+          strategyId,
+          params,
+          initialCapital,
+          feePct,
+          startTime,
+          endTime,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Backtest failed");
@@ -157,69 +204,68 @@ export default function DashboardPage() {
     }
   }
 
+  // Auto-run once we arrived with pre-filled params from the optimizer and this
+  // asset's history is confirmed ready.
+  useEffect(() => {
+    if (!autoRunPending || preloadStatus !== "done" || !assetId || !strategyId) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setAutoRunPending(false);
+      runBacktest();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRunPending, preloadStatus, assetId, strategyId]);
+
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <header className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-semibold">Trading Strategy Simulator</h1>
-              <Badge variant="secondary">paper trading — no real money</Badge>
+              <h1 className="text-2xl font-semibold">Simulator</h1>
+              <Badge variant="secondary">3 of 3</Badge>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Runs a strategy candle-by-candle over its full hourly history since 2020, using only
-              data available at that point in time — no lookahead.
+            <p className="text-sm text-muted-foreground max-w-2xl">
+              Apply a strategy and try it on random windows within the 2025+ test period — data
+              never used while picking parameters — to see the actual equity curve and trade log.
             </p>
             <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
-              Optimize parameters across coins & strategies →
+              ← Back to optimizer
             </Link>
           </div>
 
           <div className="flex flex-col items-end gap-1">
-            <div className="flex items-center gap-2">
-              <Select value={assetId} onValueChange={(v) => v && setAssetId(v)}>
-                <SelectTrigger className="w-44">
-                  <SelectValue placeholder="Select asset">
-                    {(value: string) => {
-                      const a = assets.find((x) => x.id === value);
-                      return a ? `${a.symbol} — ${a.name}` : value;
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {assets.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.symbol} — {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                variant={preloadStatus === "done" ? "outline" : "default"}
-                size="sm"
-                disabled={!assetId || preloadStatus === "loading" || preloadStatus === "checking"}
-                onClick={preloadHistory}
-              >
-                {preloadStatus === "loading" ? "Downloading…" : "Download full history"}
-              </Button>
-            </div>
+            <Select value={assetId} onValueChange={(v) => v && setAssetId(v)}>
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder="Select asset">
+                  {(value: string) => {
+                    const a = assets.find((x) => x.id === value);
+                    return a ? `${a.symbol} — ${a.name}` : value;
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {assets.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.symbol} — {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {preloadStatus === "checking" && (
-              <span className="text-xs text-muted-foreground">Checking cache…</span>
+              <span className="text-xs text-muted-foreground">Checking data…</span>
             )}
             {preloadStatus === "done" && (
-              <span className="text-xs text-green-500 whitespace-nowrap">
-                ✓ {preloadCount} candles cached for{" "}
-                {assets.find((a) => a.id === assetId)?.symbol ?? "this asset"}
-              </span>
+              <span className="text-xs text-green-500">✓ Data ready</span>
             )}
-            {preloadStatus === "idle" && (
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
-                Required before running a backtest
-              </span>
-            )}
-            {preloadStatus === "error" && (
-              <span className="text-xs text-destructive">Download failed, try again</span>
+            {preloadStatus === "missing" && (
+              <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
+                Not downloaded — go to Data step
+              </Link>
             )}
           </div>
         </header>
@@ -294,6 +340,55 @@ export default function DashboardPage() {
               ))}
             </div>
 
+            <div className="space-y-2 border-t border-border pt-4">
+              <Label>Test window (bounded to 2025 onward — held out during optimization)</Label>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs text-muted-foreground">Duration</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    className="w-24"
+                    value={randomAmount}
+                    onChange={(e) => setRandomAmount(Number(e.target.value))}
+                  />
+                </div>
+                <Select value={randomUnit} onValueChange={(v) => v && setRandomUnit(v as "hours" | "days")}>
+                  <SelectTrigger className="w-28">
+                    <SelectValue>{(value: string) => (value === "hours" ? "Hours" : "Days")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hours">Hours</SelectItem>
+                    <SelectItem value="days">Days</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button type="button" variant="outline" onClick={randomizeWindow}>
+                  Randomize
+                </Button>
+                <Button type="button" variant="ghost" onClick={useFullTestPeriod}>
+                  Use full test period
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs text-muted-foreground">Start</Label>
+                  <Input
+                    type="datetime-local"
+                    value={startInput}
+                    onChange={(e) => setStartInput(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs text-muted-foreground">End</Label>
+                  <Input
+                    type="datetime-local"
+                    value={endInput}
+                    onChange={(e) => setEndInput(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
             {selectedStrategy && (
               <p className="text-xs text-muted-foreground">{selectedStrategy.description}</p>
             )}
@@ -302,11 +397,15 @@ export default function DashboardPage() {
               onClick={runBacktest}
               disabled={loading || !assetId || !strategyId || preloadStatus !== "done"}
             >
-              {loading ? "Running…" : "Run backtest (full history)"}
+              {loading ? "Running…" : "Run backtest"}
             </Button>
-            {preloadStatus !== "done" && preloadStatus !== "checking" && (
+            {preloadStatus === "missing" && (
               <p className="text-xs text-muted-foreground">
-                Download this asset&apos;s history before running.
+                This asset&apos;s data hasn&apos;t been downloaded yet —{" "}
+                <Link href="/data" className="text-primary underline underline-offset-2">
+                  go to the Data step
+                </Link>
+                .
               </p>
             )}
 
@@ -329,5 +428,13 @@ export default function DashboardPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function SimulatorPage() {
+  return (
+    <Suspense fallback={null}>
+      <SimulatorInner />
+    </Suspense>
   );
 }

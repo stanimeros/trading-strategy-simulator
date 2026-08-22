@@ -5,12 +5,14 @@ import { getStrategy } from "@/lib/strategies";
 import { runBacktest } from "@/lib/backtest/engine";
 import { fullHistoryWindow } from "@/lib/time";
 
-// Runs a strategy over the full cached 90-day hourly history for one asset. Signals are
-// generated candle-by-candle using only data up to that point (see lib/strategies/*), so
-// this shows how the strategy would have actually called each buy/sell in real time.
+// Runs a strategy over an asset's history. With no startTime/endTime, that's the full
+// history since 2020. With an explicit range (e.g. the optimizer's held-out test period),
+// candles are filtered to that range BEFORE signals are generated — matching exactly how
+// lib/backtest/optimize.ts scores its train/validation/test splits — so the numbers here
+// reproduce the optimizer's result rather than approximating it.
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { assetId, strategyId, params, initialCapital, feePct } = body ?? {};
+  const { assetId, strategyId, params, initialCapital, feePct, startTime, endTime } = body ?? {};
 
   const asset = getAsset(assetId);
   if (!asset) {
@@ -28,7 +30,12 @@ export async function POST(req: NextRequest) {
 
   try {
     const { start, end } = fullHistoryWindow();
-    const candles = await getHistoricalCandles(assetId, start, end);
+    let candles = await getHistoricalCandles(assetId, start, end);
+    if (startTime != null && endTime != null) {
+      candles = candles.filter(
+        (c) => c.timestamp >= Number(startTime) && c.timestamp <= Number(endTime)
+      );
+    }
     if (candles.length < 3) {
       return NextResponse.json(
         { error: "Not enough historical data to run a backtest" },

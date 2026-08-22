@@ -1,7 +1,8 @@
 import { AssetDefinition, Candle, StrategyDefinition } from "@/lib/types";
 import { runBacktest } from "@/lib/backtest/engine";
-import { splitCandles } from "@/lib/backtest/split";
+import { CandleSplit } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
+import { simulatedAnnealing } from "@/lib/backtest/anneal";
 
 export interface SplitPerformance {
   totalReturnPct: number;
@@ -51,19 +52,29 @@ function backtestOn(
   });
 }
 
-// Grid-searches a strategy's parameters on TRAIN only, shortlists the top candidates by
-// Sharpe, then picks whichever of those generalizes best on VALIDATION (data the grid
-// search never saw) rather than just taking the train-set winner — that's what keeps the
-// pick from being a train-set fluke. TEST is only ever touched once, at the very end, for
-// an honest read on out-of-sample performance.
+// A config that never trades scores Sharpe=0, which can beat a config with a losing
+// Sharpe — that would make the optimizer "prefer" doing nothing. This score disqualifies
+// non-trading configs (unless truly nothing trades) so the search doesn't drift there.
+function trainScore(result: { numTrades: number; sharpeRatio: number }): number {
+  return result.numTrades > 0 ? result.sharpeRatio : -1000;
+}
+
+// Grid-searches a strategy's parameters on TRAIN for broad coverage, then refines around
+// the best few finds with simulated annealing (a general local-search metaheuristic that
+// can escape local optima, unlike plain hill climbing) for much finer resolution than a
+// bigger grid would afford. Every candidate this produces is then re-evaluated on
+// VALIDATION (data the search never saw) and whichever one generalizes best there wins —
+// not just whichever scored highest on train — since that's what keeps the pick from
+// being a train-set fluke. TEST is only ever touched once, at the very end, for an honest
+// read on out-of-sample performance.
 export function optimizeStrategy(
   asset: AssetDefinition,
   strategy: StrategyDefinition,
-  allCandles: Candle[],
+  split: CandleSplit,
   initialCapital: number,
   feePct: number
 ): OptimizeResult | null {
-  const { train, validation, test } = splitCandles(allCandles);
+  const { train, validation, test } = split;
   if (train.length < 10 || validation.length < 10 || test.length < 10) return null;
 
   const grid = buildParamGrid(strategy.paramSchema);
@@ -72,17 +83,20 @@ export function optimizeStrategy(
     params,
     result: backtestOn(asset, strategy, train, params, initialCapital, feePct),
   }));
-  // A config that never trades scores Sharpe=0, which can beat a config with a losing
-  // Sharpe — that would make the optimizer "prefer" doing nothing. Rank any config that
-  // actually traded above any that didn't, and only fall back to a non-trading config if
-  // literally nothing in the grid ever trades.
-  trainScored.sort((a, b) => {
-    const aTraded = a.result.numTrades > 0 ? 1 : 0;
-    const bTraded = b.result.numTrades > 0 ? 1 : 0;
-    if (aTraded !== bTraded) return bTraded - aTraded;
-    return b.result.sharpeRatio - a.result.sharpeRatio;
-  });
+  trainScored.sort((a, b) => trainScore(b.result) - trainScore(a.result));
   const topCandidates = trainScored.slice(0, Math.min(5, trainScored.length));
+
+  if (strategy.paramSchema.length > 0 && topCandidates.length > 0) {
+    const refinedParams = simulatedAnnealing(
+      strategy.paramSchema,
+      (params) => trainScore(backtestOn(asset, strategy, train, params, initialCapital, feePct)),
+      topCandidates.slice(0, 3).map((c) => c.params)
+    );
+    topCandidates.push({
+      params: refinedParams,
+      result: backtestOn(asset, strategy, train, refinedParams, initialCapital, feePct),
+    });
+  }
 
   let best = topCandidates[0];
   let bestValidation = backtestOn(asset, strategy, validation, best.params, initialCapital, feePct);

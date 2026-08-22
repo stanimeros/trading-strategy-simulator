@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
+import { StrategyParamSchema } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,11 +22,24 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 
+interface SplitRange {
+  startTime: number;
+  endTime: number;
+}
+
 interface AssetMatrixRow {
   assetId: string;
   assetSymbol: string;
   assetName: string;
+  splitRanges: { train: SplitRange; validation: SplitRange; test: SplitRange } | null;
   results: OptimizeResult[];
+}
+
+interface StrategyOption {
+  id: string;
+  name: string;
+  description: string;
+  paramSchema: StrategyParamSchema[];
 }
 
 function formatParams(params: Record<string, number>): string {
@@ -34,10 +48,21 @@ function formatParams(params: Record<string, number>): string {
   return entries.map(([k, v]) => `${k}=${v}`).join(", ");
 }
 
+function formatDate(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 export default function OptimizePage() {
+  const [strategies, setStrategies] = useState<StrategyOption[]>([]);
   const [matrix, setMatrix] = useState<AssetMatrixRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/assets")
+      .then((r) => r.json())
+      .then((data) => setStrategies(data.strategies ?? []));
+  }, []);
 
   async function runOptimization() {
     setLoading(true);
@@ -59,26 +84,53 @@ export default function OptimizePage() {
     }
   }
 
+  function applyToSimulatorHref(assetId: string, r: OptimizeResult): string {
+    const search = new URLSearchParams({
+      assetId,
+      strategyId: r.strategyId,
+      params: JSON.stringify(r.bestParams),
+    });
+    return `/simulator?${search.toString()}`;
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold">Strategy Optimizer</h1>
-            <Badge variant="secondary">train / validation / test</Badge>
+            <h1 className="text-2xl font-semibold">Step 2 — Optimize</h1>
+            <Badge variant="secondary">2 of 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground max-w-3xl">
-            For every coin and every strategy: grid-searches parameters on the oldest third of
-            history since 2020 (train), picks whichever candidate generalizes best on the middle
-            third (validation) — not just whatever won on train, that&apos;s how overfitting sneaks in
-            — then reports performance on the most recent third (test), data the search never
-            touched. A strategy that looks great on train but falls apart on test is overfit; the
-            test column is the only number that matters.
+            For every coin and every strategy: grid-searches parameters on 2020-2023 (train),
+            refines the best candidates with simulated annealing for much finer resolution, then
+            picks whichever candidate generalizes best on 2024 (validation) — not just whatever
+            won on train, that&apos;s how overfitting sneaks in — then reports performance on
+            2025 onward (test), data the search never touched. A strategy that looks great on
+            train but falls apart on test is overfit; the test column is the only number that
+            matters.
           </p>
-          <Link href="/dashboard" className="text-xs text-primary underline underline-offset-2">
-            ← Back to single-strategy backtester
-          </Link>
+          <div className="flex gap-3 pt-1">
+            <Link href="/data" className="text-xs text-primary underline underline-offset-2">
+              ← Back to data
+            </Link>
+          </div>
         </header>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Strategies</CardTitle>
+            <CardDescription>What each one is actually doing.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-1.5">
+            {strategies.map((s) => (
+              <p key={s.id} className="text-xs">
+                <span className="font-medium">{s.name}:</span>{" "}
+                <span className="text-muted-foreground">{s.description}</span>
+              </p>
+            ))}
+          </CardContent>
+        </Card>
 
         <Card>
           <CardContent className="flex flex-wrap items-center gap-3">
@@ -112,6 +164,16 @@ export default function OptimizePage() {
                   <CardDescription>
                     Ranked by test-period Sharpe ratio — the unbiased, out-of-sample score.
                   </CardDescription>
+                  {asset.splitRanges && (
+                    <p className="text-xs text-muted-foreground pt-1">
+                      Train: {formatDate(asset.splitRanges.train.startTime)} →{" "}
+                      {formatDate(asset.splitRanges.train.endTime)} · Validation:{" "}
+                      {formatDate(asset.splitRanges.validation.startTime)} →{" "}
+                      {formatDate(asset.splitRanges.validation.endTime)} · Test:{" "}
+                      {formatDate(asset.splitRanges.test.startTime)} →{" "}
+                      {formatDate(asset.splitRanges.test.endTime)}
+                    </p>
+                  )}
                 </CardHeader>
                 <CardContent className="overflow-x-auto">
                   <Table>
@@ -124,6 +186,7 @@ export default function OptimizePage() {
                         <TableHead>Test Sharpe</TableHead>
                         <TableHead>Test trades</TableHead>
                         <TableHead>Best params</TableHead>
+                        <TableHead></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -179,6 +242,14 @@ export default function OptimizePage() {
                             <TableCell>{r.test.numTrades}</TableCell>
                             <TableCell className="font-mono text-xs whitespace-nowrap">
                               {formatParams(r.bestParams)}
+                            </TableCell>
+                            <TableCell>
+                              <Link
+                                href={applyToSimulatorHref(asset.assetId, r)}
+                                className="text-xs text-primary underline underline-offset-2 whitespace-nowrap"
+                              >
+                                Apply in Simulator →
+                              </Link>
                             </TableCell>
                           </TableRow>
                         );
