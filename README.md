@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Trading Strategy Simulator
 
-## Getting Started
+A paper-trading sandbox for testing trading strategies against real historical prices — no real money involved. Pick an asset (gold, BTC, ETH, or meme coins like DOGE/SHIB), pick a strategy, tune its parameters, and backtest it over the last N days.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Next.js (App Router, TypeScript) — single app for both API and UI
+- Live/historical price data from [CoinGecko](https://www.coingecko.com/en/api) (free, no API key)
+  - Gold is tracked via the PAXG token (Pax Gold), which is pegged 1:1 to spot gold and has full historical data on CoinGecko — there is no free, no-key API for spot gold history.
+
+## Structure
+
+```
+lib/
+  types/           shared types (Candle, Signal, Strategy, BacktestResult, ...)
+  data/
+    assets.ts       list of supported assets
+    coingecko.ts     raw CoinGecko fetchers
+    market.ts        cached wrapper used by the API routes
+  strategies/
+    buyHold.ts
+    smaCrossover.ts
+    rsiMeanReversion.ts
+    momentumBreakout.ts
+    index.ts         strategy registry
+  backtest/
+    engine.ts         simulates trades from signals, computes P&L/drawdown/Sharpe/win rate
+app/
+  api/
+    assets/route.ts    GET  -> list of assets + strategies (with param schemas)
+    history/route.ts   GET  -> historical candles + current price for one asset
+    backtest/route.ts  POST -> run a backtest, returns full BacktestResult
+  dashboard/page.tsx    the UI: pick asset/strategy/params, run, see results
+  components/EquityChart.tsx
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Adding a new strategy
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Create `lib/strategies/yourStrategy.ts` implementing `StrategyDefinition` from `lib/types` (a `generateSignals(candles, params)` function plus a `paramSchema` describing tunable inputs — the dashboard renders inputs for these automatically).
+2. Register it in `lib/strategies/index.ts`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Adding a new asset
 
-## Learn More
+Add an entry to `lib/data/assets.ts` with its CoinGecko id (search on coingecko.com — any coin with historical market-chart data works, including most meme coins).
 
-To learn more about Next.js, take a look at the following resources:
+## Running locally
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Open [http://localhost:3000](http://localhost:3000) — it redirects to `/dashboard`.
 
-## Deploy on Vercel
+## Notes / limitations
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- This is a **simulation only** — no real orders are ever placed, no exchange account is connected.
+- Backtests use daily closes and assume you can always buy/sell at the exact close price, minus a configurable flat fee %. Real slippage/liquidity isn't modeled.
+- CoinGecko's free tier is rate-limited; the app caches responses for 60s per asset/period to stay under limits.
