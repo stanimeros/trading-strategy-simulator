@@ -5,31 +5,31 @@ export const ASSETS: AssetDefinition[] = [
     id: "gold",
     symbol: "XAU",
     name: "Gold (PAXG)",
-    coingeckoId: "pax-gold",
+    binanceSymbol: "PAXGUSDT",
   },
   {
     id: "bitcoin",
     symbol: "BTC",
     name: "Bitcoin",
-    coingeckoId: "bitcoin",
+    binanceSymbol: "BTCUSDT",
   },
   {
     id: "ethereum",
     symbol: "ETH",
     name: "Ethereum",
-    coingeckoId: "ethereum",
+    binanceSymbol: "ETHUSDT",
   },
   {
     id: "dogecoin",
     symbol: "DOGE",
     name: "Dogecoin (meme)",
-    coingeckoId: "dogecoin",
+    binanceSymbol: "DOGEUSDT",
   },
   {
     id: "shiba-inu",
     symbol: "SHIB",
     name: "Shiba Inu (meme)",
-    coingeckoId: "shiba-inu",
+    binanceSymbol: "SHIBUSDT",
   },
 ];
 

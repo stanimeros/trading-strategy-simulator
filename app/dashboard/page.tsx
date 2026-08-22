@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import EquityChart from "@/app/components/EquityChart";
-import { BacktestResult, StrategyParamSchema } from "@/lib/types";
+import { BacktestResult, Granularity, StrategyParamSchema } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -50,6 +50,7 @@ export default function DashboardPage() {
   const [assetId, setAssetId] = useState("");
   const [strategyId, setStrategyId] = useState("");
   const [days, setDays] = useState(30);
+  const [granularity, setGranularity] = useState<Granularity>("daily");
   const [initialCapital, setInitialCapital] = useState(1000);
   const [feePct, setFeePct] = useState(0.1);
   const [params, setParams] = useState<Record<string, number>>({});
@@ -96,7 +97,15 @@ export default function DashboardPage() {
       const res = await fetch("/api/backtest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assetId, strategyId, params, days, initialCapital, feePct }),
+        body: JSON.stringify({
+          assetId,
+          strategyId,
+          params,
+          days,
+          granularity,
+          initialCapital,
+          feePct,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Backtest failed");
@@ -168,13 +177,39 @@ export default function DashboardPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
+                <Label>Candle size</Label>
+                <Select
+                  value={granularity}
+                  onValueChange={(v) => {
+                    if (!v) return;
+                    const g = v as Granularity;
+                    setGranularity(g);
+                    if (g === "hourly") setDays((d) => Math.min(90, Math.max(2, d)));
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>
+                      {(value: string) => (value === "hourly" ? "Hourly" : "Daily")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="hourly">Hourly (max 90 days)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
                 <Label>Backtest period (days)</Label>
                 <Input
                   type="number"
-                  min={7}
+                  min={granularity === "hourly" ? 2 : 7}
                   max={90}
                   value={days}
-                  onChange={(e) => setDays(Number(e.target.value))}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setDays(granularity === "hourly" ? Math.min(90, Math.max(2, v)) : v);
+                  }}
                 />
               </div>
 

@@ -21,7 +21,10 @@ export default function EquityChart({
   const width = 800;
   const height = 240;
   const padding = 24;
-  const topPadding = 36;
+  // With a lot of trades, printing every date above the chart overlaps into noise —
+  // fall back to dashed lines + dots + hover tooltips (all dates are in the trade log).
+  const showLabels = transactions.length <= 8;
+  const topPadding = showLabels ? 36 : 12;
 
   const values = points.map((p) => p.equity);
   const min = Math.min(...values);
@@ -91,25 +94,29 @@ export default function EquityChart({
             stroke="var(--color-background, #000)"
             strokeWidth={1.5}
           />
-          <text
-            x={m.x}
-            y={topPadding - 10}
-            textAnchor="middle"
-            fontSize={10}
-            fontWeight={600}
-            fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
-          >
-            {m.action === "buy" ? "BUY" : "SELL"}
-          </text>
-          <text
-            x={m.x}
-            y={topPadding - 22}
-            textAnchor="middle"
-            fontSize={9}
-            className="fill-muted-foreground"
-          >
-            {m.date}
-          </text>
+          {showLabels && (
+            <>
+              <text
+                x={m.x}
+                y={topPadding - 10}
+                textAnchor="middle"
+                fontSize={10}
+                fontWeight={600}
+                fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
+              >
+                {m.action === "buy" ? "BUY" : "SELL"}
+              </text>
+              <text
+                x={m.x}
+                y={topPadding - 22}
+                textAnchor="middle"
+                fontSize={9}
+                className="fill-muted-foreground"
+              >
+                {m.date}
+              </text>
+            </>
+          )}
         </g>
       ))}
     </svg>

@@ -14,7 +14,7 @@ export interface AssetDefinition {
   id: string; // internal id, used in API calls
   symbol: string; // ticker shown in UI
   name: string;
-  coingeckoId: string;
+  binanceSymbol: string; // e.g. "BTCUSDT", used against Binance's public market-data API
 }
 
 export interface StrategyParamSchema {
@@ -49,11 +49,14 @@ export interface Transaction {
   price: number;
 }
 
+export type Granularity = "daily" | "hourly";
+
 export interface BacktestResult {
   asset: AssetDefinition;
   strategyId: string;
   strategyName: string;
   params: Record<string, number>;
+  granularity: Granularity;
   initialCapital: number;
   finalBalance: number;
   totalReturnPct: number;

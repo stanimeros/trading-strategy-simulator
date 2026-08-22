@@ -6,7 +6,7 @@ import { runBacktest } from "@/lib/backtest/engine";
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { assetId, strategyId, params, days, initialCapital, feePct } = body ?? {};
+  const { assetId, strategyId, params, days, initialCapital, feePct, granularity } = body ?? {};
 
   const asset = getAsset(assetId);
   if (!asset) {
@@ -17,13 +17,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Unknown strategy: ${strategyId}` }, { status: 400 });
   }
 
+  const resolvedGranularity: "daily" | "hourly" = granularity === "hourly" ? "hourly" : "daily";
+  // Binance klines are paginated 1000 at a time; cap hourly at 90 days (2160 candles,
+  // ~3 requests) so a backtest doesn't balloon into dozens of chained API calls.
+  const requestedDays = Number(days) || 30;
+  const resolvedDays =
+    resolvedGranularity === "hourly" ? Math.min(90, Math.max(2, requestedDays)) : requestedDays;
+
   const resolvedParams: Record<string, number> = {};
   for (const schema of strategy.paramSchema) {
     resolvedParams[schema.key] = params?.[schema.key] ?? schema.default;
   }
 
   try {
-    const candles = await getHistoricalCandles(assetId, Number(days) || 30);
+    const candles = await getHistoricalCandles(assetId, resolvedDays, resolvedGranularity);
     if (candles.length < 3) {
       return NextResponse.json(
         { error: "Not enough historical data returned to run a backtest" },
@@ -41,6 +48,7 @@ export async function POST(req: NextRequest) {
       signals,
       initialCapital: Number(initialCapital) || 1000,
       feePct: Number(feePct) || 0,
+      granularity: resolvedGranularity,
     });
 
     return NextResponse.json(result);
