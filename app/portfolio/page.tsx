@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -11,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
+import { dsrColorClass, pboColorClass } from "@/lib/backtest/significanceColor";
+import { RELAXED_MAX_PBO, RELAXED_MIN_DSR } from "@/lib/backtest/significance";
 
 interface QualifyingPair {
   assetId: string;
@@ -72,8 +76,8 @@ function Watchlist({ pairs }: { pairs: QualifyingPair[] }) {
               <TableRow key={`${p.assetId}-${p.strategyId}`}>
                 <TableCell className="font-medium">{p.assetSymbol}</TableCell>
                 <TableCell>{p.strategyName}</TableCell>
-                <TableCell className="text-yellow-500">{p.deflatedSharpe.toFixed(2)}</TableCell>
-                <TableCell className="text-yellow-500">{p.pbo.toFixed(2)}</TableCell>
+                <TableCell className={dsrColorClass(p.deflatedSharpe)}>{p.deflatedSharpe.toFixed(2)}</TableCell>
+                <TableCell className={pboColorClass(p.pbo)}>{p.pbo.toFixed(2)}</TableCell>
                 <TableCell>{p.sharpeRatio.toFixed(2)}</TableCell>
               </TableRow>
             ))}
@@ -162,9 +166,14 @@ export default function PortfolioPage() {
   const [cached, setCached] = useState(false);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [watchlist, setWatchlist] = useState<QualifyingPair[]>([]);
+  const [strict, setStrict] = useState(true);
 
+  // `loading` starts true via useState above, which already covers the initial fetch —
+  // setting it again synchronously here on every `strict` change is what the lint rule
+  // flags. The toggle that flips `strict` (once wired into the JSX below) should call
+  // setLoading(true) itself, in its own event handler, before calling setStrict.
   useEffect(() => {
-    fetch("/api/portfolio")
+    fetch(`/api/portfolio?strict=${strict}`)
       .then((r) => r.json())
       .then((data) => {
         setCached(Boolean(data.cached));
@@ -172,7 +181,7 @@ export default function PortfolioPage() {
         setWatchlist(data.watchlist ?? []);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [strict]);
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
@@ -180,11 +189,19 @@ export default function PortfolioPage() {
         <header className="space-y-1">
           <h1 className="text-2xl font-semibold">Χαρτοφυλάκιο</h1>
           <p className="text-sm text-muted-foreground">
-            Συνδυάζει μόνο τα ζευγάρια νομίσματος/στρατηγικής που περνάνε το confirmed τεστ
-            σημαντικότητας (DSR ≥ 0.95 και PBO ≤ 0.5) σε ένα χαρτοφυλάκιο ίσου βάρους — όχι
-            όλες τις στρατηγικές μαζί. Μεγαλώνει αυτόματα όσο βρίσκονται νέα ζευγάρια στις
-            Στρατηγικές, δεν χρειάζεται χειροκίνητη ενημέρωση εδώ.
+            Συνδυάζει μόνο τα ζευγάρια νομίσματος/στρατηγικής που περνάνε{" "}
+            {strict ? "το confirmed τεστ σημαντικότητας (DSR ≥ 0.95 και PBO ≤ 0.5)" : `DSR > ${RELAXED_MIN_DSR} και PBO < ${RELAXED_MAX_PBO}`}{" "}
+            σε ένα χαρτοφυλάκιο ίσου βάρους — όχι όλες τις στρατηγικές μαζί. Μεγαλώνει
+            αυτόματα όσο βρίσκονται νέα ζευγάρια στις Στρατηγικές, δεν χρειάζεται
+            χειροκίνητη ενημέρωση εδώ.
           </p>
+          <div className="flex items-center gap-2 pt-2">
+            <Switch id="strict-toggle" checked={!strict} onCheckedChange={(checked) => setStrict(!checked)} />
+            <Label htmlFor="strict-toggle" className="text-sm text-muted-foreground">
+              Non-strict (DSR &gt; {RELAXED_MIN_DSR}, PBO &lt; {RELAXED_MAX_PBO}) — χαλαρότερο όριο, πραγματικό
+              κεφάλαιο σε λιγότερο βέβαιη ένδειξη
+            </Label>
+          </div>
         </header>
 
         {loading && <p className="text-sm text-muted-foreground">Φόρτωση…</p>}
@@ -200,8 +217,9 @@ export default function PortfolioPage() {
         {!loading && cached && !portfolio && (
           <Card>
             <CardContent className="text-sm text-muted-foreground py-8 text-center">
-              Κανένα ζευγάρι δεν περνάει το confirmed τεστ σημαντικότητας αυτή τη στιγμή —
-              αυτή είναι η ειλικρινής κατάσταση των στοιχείων, όχι σφάλμα.
+              Κανένα ζευγάρι δεν περνάει{" "}
+              {strict ? "το confirmed τεστ σημαντικότητας" : `DSR > ${RELAXED_MIN_DSR} και PBO < ${RELAXED_MAX_PBO}`}{" "}
+              αυτή τη στιγμή — αυτή είναι η ειλικρινής κατάσταση των στοιχείων, όχι σφάλμα.
             </CardContent>
           </Card>
         )}
@@ -238,7 +256,9 @@ export default function PortfolioPage() {
               <CardHeader>
                 <CardTitle className="text-sm">Ζευγάρια στο χαρτοφυλάκιο</CardTitle>
                 <CardDescription>
-                  Μόνο όσα περνάνε DSR ≥ 0.95 ΚΑΙ PBO ≤ 0.5.
+                  {strict
+                    ? "Μόνο όσα περνάνε DSR ≥ 0.95 ΚΑΙ PBO ≤ 0.5."
+                    : `Μόνο όσα περνάνε DSR > ${RELAXED_MIN_DSR} ΚΑΙ PBO < ${RELAXED_MAX_PBO} (non-strict).`}
                 </CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
@@ -259,8 +279,8 @@ export default function PortfolioPage() {
                       <TableRow key={`${c.pair.assetId}-${c.pair.strategyId}`}>
                         <TableCell className="font-medium">{c.pair.assetSymbol}</TableCell>
                         <TableCell>{c.pair.strategyName}</TableCell>
-                        <TableCell className="text-green-500">{c.pair.deflatedSharpe.toFixed(2)}</TableCell>
-                        <TableCell className="text-green-500">{c.pair.pbo.toFixed(2)}</TableCell>
+                        <TableCell className={dsrColorClass(c.pair.deflatedSharpe)}>{c.pair.deflatedSharpe.toFixed(2)}</TableCell>
+                        <TableCell className={pboColorClass(c.pair.pbo)}>{c.pair.pbo.toFixed(2)}</TableCell>
                         <TableCell>{c.sharpeRatio.toFixed(2)}</TableCell>
                         <TableCell className={c.totalReturnPct >= 0 ? "text-green-500" : "text-red-500"}>
                           {c.totalReturnPct.toFixed(2)}%

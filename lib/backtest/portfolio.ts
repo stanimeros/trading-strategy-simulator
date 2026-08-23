@@ -15,7 +15,7 @@ import { getStrategy } from "@/lib/strategies";
 import { runBacktest } from "@/lib/backtest/engine";
 import { SLIPPAGE_BPS_BY_TIER } from "@/lib/backtest/slippageDefaults";
 import { OptimizeCache } from "@/lib/data/optimizeCache";
-import { classifySignificance } from "@/lib/backtest/significance";
+import { classifySignificance, RELAXED_MAX_PBO, RELAXED_MIN_DSR } from "@/lib/backtest/significance";
 import { HOUR_MS } from "@/lib/time";
 
 const TOTAL_CAPITAL = 1000;
@@ -63,13 +63,16 @@ export interface PortfolioResult {
   perPairCapital: number;
 }
 
-function collectPairs(cache: OptimizeCache, tier: "confirmed" | "probable"): QualifyingPair[] {
+function collectPairs(
+  cache: OptimizeCache,
+  passes: (deflatedSharpe: number, pbo: number | null) => boolean
+): QualifyingPair[] {
   const pairs: QualifyingPair[] = [];
   for (const entry of cache.matrix) {
     const splitRanges = entry.splitRanges as SplitRanges | null;
     if (!splitRanges) continue;
     for (const r of entry.results) {
-      if (classifySignificance(r.deflatedSharpe, r.pbo) === tier) {
+      if (passes(r.deflatedSharpe, r.pbo)) {
         pairs.push({
           assetId: entry.assetId,
           assetSymbol: entry.assetSymbol,
@@ -88,20 +91,31 @@ function collectPairs(cache: OptimizeCache, tier: "confirmed" | "probable"): Qua
 }
 
 export function findQualifyingPairs(cache: OptimizeCache): QualifyingPair[] {
-  return collectPairs(cache, "confirmed");
+  return collectPairs(cache, (dsr, pbo) => classifySignificance(dsr, pbo) === "confirmed");
 }
 
 export function findWatchlistPairs(cache: OptimizeCache): QualifyingPair[] {
-  return collectPairs(cache, "probable");
+  return collectPairs(cache, (dsr, pbo) => classifySignificance(dsr, pbo) === "probable");
 }
 
-// Returns null when there's nothing to allocate to (no confirmed-tier pairs) or the
-// qualifying pairs' test windows don't overlap (possible once pairs come from assets
-// with very different history lengths) — both are honest, expected states, not errors.
-// Callers that also want the watchlist when this returns null should call
-// findWatchlistPairs(cache) separately (app/api/portfolio/route.ts does this).
-export async function computePortfolio(cache: OptimizeCache): Promise<PortfolioResult | null> {
-  const qualifying = findQualifyingPairs(cache);
+function findRelaxedPairs(cache: OptimizeCache): QualifyingPair[] {
+  return collectPairs(
+    cache,
+    (dsr, pbo) => pbo !== null && dsr > RELAXED_MIN_DSR && pbo < RELAXED_MAX_PBO
+  );
+}
+
+// Returns null when there's nothing to allocate to (no qualifying pairs at the chosen
+// threshold) or the qualifying pairs' test windows don't overlap (possible once pairs
+// come from assets with very different history lengths) — both are honest, expected
+// states, not errors. Callers that also want the watchlist when this returns null should
+// call findWatchlistPairs(cache) separately (app/api/portfolio/route.ts does this).
+export async function computePortfolio(
+  cache: OptimizeCache,
+  opts: { strict?: boolean } = {}
+): Promise<PortfolioResult | null> {
+  const strict = opts.strict ?? true;
+  const qualifying = strict ? findQualifyingPairs(cache) : findRelaxedPairs(cache);
   const watchlist = findWatchlistPairs(cache);
   if (qualifying.length === 0) return null;
 

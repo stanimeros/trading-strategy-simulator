@@ -91,7 +91,10 @@ async function main() {
             `(DSR ${result.deflatedSharpe.toFixed(2)}, PBO ${result.pbo === null ? "n/a" : result.pbo.toFixed(2)})`
         );
       } else {
-        console.log(`${asset.symbol}: ${strategy.name} skipped — not enough data for a split.`);
+        console.log(
+          `${asset.symbol}: ${strategy.name} skipped — not enough data for a split, or every ` +
+            `finalist candidate had too few trades on validation (MIN_TRADES floor).`
+        );
       }
     }
   }

@@ -5,6 +5,7 @@ import { probabilityOfBacktestOverfitting } from "@/lib/backtest/pbo";
 import { CandleSplit, splitCandles } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
 import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
+import { createSeededRandom } from "@/lib/backtest/rng";
 import { chunkCandlesByDuration } from "@/lib/backtest/chunk";
 import { computeStats, ChunkResult, Stats } from "@/lib/backtest/stats";
 import { SLIPPAGE_BPS_BY_TIER } from "@/lib/backtest/slippageDefaults";
@@ -22,6 +23,16 @@ export interface StabilityReport {
   neighborMinSharpe: number;
   neighborMaxSharpe: number;
   isSpike: boolean;
+  // How much independent VNS search runs (different RNG seeds, same starting points)
+  // agreed on the refined param values — 0 = perfect agreement, 1 = seeds spread across
+  // their full allowed range. A different failure mode than isSpike (that one is about
+  // neighboring PARAM values on validation; this is about neighboring RANDOM SEEDS on
+  // train) — high spread means the search process itself is unstable at this cell, i.e.
+  // a re-run could report a materially different "best" config even on identical data
+  // (see GOAL.md's search-methodology update: this is what let XAU/weekly-momentum's DSR
+  // flip from 0.9501 to 0 between two runs, before seeding + consensus were added).
+  seedSpread: number;
+  isSeedUnstable: boolean;
 }
 
 export interface OptimizeResult {
@@ -172,7 +183,13 @@ function stabilityReport(
 ): StabilityReport {
   const neighbors = neighborParams(strategy.paramSchema, bestParams);
   if (neighbors.length === 0) {
-    return { neighborMinSharpe: validationSharpe, neighborMaxSharpe: validationSharpe, isSpike: false };
+    return {
+      neighborMinSharpe: validationSharpe,
+      neighborMaxSharpe: validationSharpe,
+      isSpike: false,
+      seedSpread: 0,
+      isSeedUnstable: false,
+    };
   }
 
   const sharpes = neighbors.map(
@@ -184,7 +201,7 @@ function stabilityReport(
   // isolated peak rather than a plateau.
   const isSpike = validationSharpe > 0 && validationSharpe - neighborMaxSharpe > 0.5;
 
-  return { neighborMinSharpe, neighborMaxSharpe, isSpike };
+  return { neighborMinSharpe, neighborMaxSharpe, isSpike, seedSpread: 0, isSeedUnstable: false };
 }
 
 interface SearchResult {
@@ -195,7 +212,16 @@ interface SearchResult {
   trialSharpes: number[]; // quality-filtered validation Sharpes — spread estimate only, see deflatedSharpe.ts
   numTrials: number; // full train-grid size — the actual search width DSR corrects for
   pbo: number | null; // CSCV overfitting probability across the validation finalists
+  seedSpread: number; // how much independent VNS seeds disagreed — see StabilityReport
 }
+
+// How many independent RNG seeds VNS runs from per (strategy, asset) cell. Each seed
+// costs one full VNS pass (shake + annealed local search), so this multiplies that part
+// of the optimizer's runtime — 5 was chosen as enough to distinguish "seeds broadly
+// agree" from "seeds scattered" without materially changing the overall runtime profile
+// (VNS is already a small fraction of a cell's cost next to the grid search + the DSR/PBO
+// finalist re-evaluation).
+const VNS_SEEDS = 5;
 
 // Grid-searches a strategy's parameters on TRAIN for broad coverage, then refines around
 // the best few finds with Variable Neighborhood Search (grow the perturbation size to
@@ -224,15 +250,49 @@ function searchBestParams(
   trainScored.sort((a, b) => trainScore(b.result) - trainScore(a.result));
   const topCandidates = trainScored.slice(0, Math.min(5, trainScored.length));
 
+  let seedSpread = 0;
+
   if (strategy.paramSchema.length > 0 && topCandidates.length > 0) {
-    const refinedParams = variableNeighborhoodSearch(
-      strategy.paramSchema,
-      (params) => trainScore(backtestOn(asset, strategy, train, params, initialCapital, feePct)),
-      topCandidates.slice(0, 3).map((c) => c.params)
+    // Run VNS from VNS_SEEDS independent seeds (each seeded, not Math.random() — a
+    // re-run on identical candle data reproduces the exact same VNS_SEEDS results)
+    // rather than trusting a single run: one seed's shake+anneal step can land on a
+    // fragile local optimum that another seed wouldn't have found (see GOAL.md's
+    // search-methodology update: this is what let XAU/weekly-momentum's DSR flip from
+    // 0.9501 to 0 between two runs, before this was added).
+    const seedRuns = Array.from({ length: VNS_SEEDS }, (_, i) =>
+      variableNeighborhoodSearch(
+        strategy.paramSchema,
+        (params) => trainScore(backtestOn(asset, strategy, train, params, initialCapital, feePct)),
+        topCandidates.slice(0, 3).map((c) => c.params),
+        { random: createSeededRandom(`${asset.id}:${strategy.id}:${i}`) }
+      )
     );
+
+    // Consensus candidate: per-parameter median across the seed runs — robust to any
+    // single seed landing in a fragile/lucky corner, instead of just trusting whichever
+    // seed happened to run.
+    const consensusParams: Record<string, number> = {};
+    for (const s of strategy.paramSchema) {
+      const values = seedRuns.map((r) => r[s.key]).sort((a, b) => a - b);
+      const mid = Math.floor(values.length / 2);
+      consensusParams[s.key] =
+        values.length % 2 === 0 ? (values[mid - 1] + values[mid]) / 2 : values[mid];
+    }
+
+    // How much the seeds disagreed, normalized per-param by that param's allowed range
+    // then averaged — 0 means every seed converged on the same value, 1 means seeds
+    // spread across the param's entire min-max range.
+    const normalizedSpreads = strategy.paramSchema.map((s) => {
+      const values = seedRuns.map((r) => r[s.key]);
+      const range = s.max - s.min;
+      return range > 0 ? (Math.max(...values) - Math.min(...values)) / range : 0;
+    });
+    seedSpread =
+      normalizedSpreads.reduce((a, b) => a + b, 0) / (normalizedSpreads.length || 1);
+
     topCandidates.push({
-      params: refinedParams,
-      result: backtestOn(asset, strategy, train, refinedParams, initialCapital, feePct),
+      params: consensusParams,
+      result: backtestOn(asset, strategy, train, consensusParams, initialCapital, feePct),
     });
   }
 
@@ -252,6 +312,14 @@ function searchBestParams(
       bestValidationScore = score;
     }
   }
+
+  // If every finalist was disqualified by MIN_TRADES on validation, `best` above is
+  // still whatever happened to be topCandidates[0] — an arbitrary train-score pick that
+  // was never actually validated, not a real "generalizes best" winner. Reporting that
+  // as this cell's result would silently pass off an unvalidated config as the search's
+  // answer (this is exactly what made XAU/weekly-momentum's DSR flip from 0.9501 to 0
+  // between two runs — see GOAL.md). Skip the cell instead.
+  if (bestValidationScore <= -1000) return null;
 
   const testResult = backtestOn(asset, strategy, test, best.params, initialCapital, feePct);
 
@@ -293,6 +361,7 @@ function searchBestParams(
     validation: bestValidation,
     test: testResult,
     trialSharpes,
+    seedSpread,
     numTrials,
     pbo,
   };
@@ -324,6 +393,11 @@ export function optimizeStrategy(
     initialCapital,
     feePct
   );
+  // 0.15 = seeds disagreeing by more than 15% of a param's own range, on average across
+  // params — a round, un-tuned threshold (no literature backing, same status as isSpike's
+  // 0.5 Sharpe-gap threshold above), flagged for visibility rather than gating the search.
+  stability.seedSpread = primary.seedSpread;
+  stability.isSeedUnstable = primary.seedSpread > 0.15;
 
   return {
     strategyId: strategy.id,

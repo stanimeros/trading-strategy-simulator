@@ -8,6 +8,7 @@ import PageLoading from "@/app/components/PageLoading";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
 import { classifySignificance } from "@/lib/backtest/significance";
+import { dsrColorClass, pboColorClass } from "@/lib/backtest/significanceColor";
 import { StrategyParamSchema } from "@/lib/types";
 import {
   Card,
@@ -446,11 +447,6 @@ export default function OptimizePage() {
                     // of trades going well/badly swings it wildly (e.g. PEPE's 2.3 Sharpe on
                     // just 5 test trades collapsed to noise the moment more coins were added).
                     const lowSample = r.test.numTrades < 30;
-                    const notSignificant = r.test.sharpeRatio > 0 && r.deflatedSharpe < 0.95;
-                    // CSCV overfitting check (lib/backtest/pbo.ts) — a second, differently-
-                    // constructed diagnostic alongside DSR above. > 0.5 conventionally reads
-                    // as "more likely overfit than not."
-                    const highOverfitRisk = r.pbo != null && r.pbo > 0.5;
                     const strategyMeta = strategies.find((s) => s.id === r.strategyId);
                     const score = trustScore(r);
                     return (
@@ -463,7 +459,7 @@ export default function OptimizePage() {
                           <TableCell className="whitespace-nowrap font-medium">
                             <Tooltip>
                               <TooltipTrigger
-                                className={score >= 70 ? "text-green-500" : score >= 40 ? "text-yellow-500" : "text-muted-foreground"}
+                                className={score >= 70 ? "text-green-500" : score >= 40 ? "text-orange-500" : "text-red-500"}
                               >
                                 {score}
                               </TooltipTrigger>
@@ -497,7 +493,7 @@ export default function OptimizePage() {
                                       className={
                                         bestTier === "confirmed"
                                           ? "border-green-500/40 text-green-500"
-                                          : "border-yellow-500/40 text-yellow-500"
+                                          : "border-orange-500/40 text-orange-500"
                                       }
                                     >
                                       {bestTier === "confirmed" ? "καλύτερη επιλογή" : "πιθανή επιλογή"}
@@ -520,6 +516,21 @@ export default function OptimizePage() {
                                   <TooltipContent>Μεμονωμένη τυχαία αιχμή, όχι σταθερό αποτέλεσμα</TooltipContent>
                                 </Tooltip>
                               )}
+                              {r.stability.isSeedUnstable && (
+                                <Tooltip>
+                                  <TooltipTrigger>
+                                    <Badge variant="outline" className="border-yellow-500/40 text-yellow-500">
+                                      ευαίσθητο στην αναζήτηση
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    Ανεξάρτητες εκτελέσεις της αναζήτησης (VNS) κατέληξαν σε αρκετά διαφορετικές
+                                    ρυθμίσεις μεταξύ τους (spread {(r.stability.seedSpread * 100).toFixed(0)}%) —
+                                    η επιλεγμένη ρύθμιση είναι ο διάμεσος όρος τους, αλλά ένα νέο run της
+                                    αναζήτησης θα μπορούσε ρεαλιστικά να καταλήξει κάπου αλλού.
+                                  </TooltipContent>
+                                </Tooltip>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -532,9 +543,7 @@ export default function OptimizePage() {
                           </TableCell>
                           <TableCell>
                             <Tooltip>
-                              <TooltipTrigger
-                                className={highOverfitRisk ? "text-red-500" : r.pbo == null ? "text-muted-foreground" : "text-green-500"}
-                              >
+                              <TooltipTrigger className={pboColorClass(r.pbo)}>
                                 {r.pbo == null ? "—" : r.pbo.toFixed(2)}
                               </TooltipTrigger>
                               <TooltipContent>
@@ -548,7 +557,7 @@ export default function OptimizePage() {
                               <span className="text-muted-foreground">–</span>
                             ) : (
                               <Tooltip>
-                                <TooltipTrigger className={notSignificant ? "text-red-500" : "text-green-500"}>
+                                <TooltipTrigger className={dsrColorClass(r.deflatedSharpe)}>
                                   {r.deflatedSharpe.toFixed(2)}
                                 </TooltipTrigger>
                                 <TooltipContent>
@@ -669,6 +678,16 @@ export default function OptimizePage() {
                                     {r.stability.isSpike
                                       ? " — μεμονωμένη αιχμή, όχι σταθερό"
                                       : " — σταθερό"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-medium">Σταθερότητα αναζήτησης:</span>{" "}
+                                  <span className="text-xs text-muted-foreground">
+                                    {(r.stability.seedSpread * 100).toFixed(0)}% spread μεταξύ ανεξάρτητων
+                                    εκτελέσεων VNS
+                                    {r.stability.isSeedUnstable
+                                      ? " — ευαίσθητο, ένα νέο run μπορεί να καταλήξει αλλού"
+                                      : " — συνεπές μεταξύ των εκτελέσεων"}
                                   </span>
                                 </div>
                                 <div>

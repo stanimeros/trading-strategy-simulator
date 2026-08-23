@@ -14,6 +14,13 @@ export const CONFIRMED_MAX_PBO = 0.5;
 export const PROBABLE_MIN_DSR = 0.8;
 export const PROBABLE_MAX_PBO = 0.6;
 
+// Relaxed threshold behind the portfolio page's non-strict toggle — looser than even the
+// "probable" tier above, so it's opt-in and never the default: a user who flips it is
+// explicitly asking to fund less-certain evidence with real capital (see
+// lib/backtest/portfolio.ts's computePortfolio).
+export const RELAXED_MIN_DSR = 0.75;
+export const RELAXED_MAX_PBO = 0.6;
+
 export function classifySignificance(deflatedSharpe: number, pbo: number | null): SignificanceTier {
   if (pbo === null) return "none";
   if (deflatedSharpe >= CONFIRMED_MIN_DSR && pbo <= CONFIRMED_MAX_PBO) return "confirmed";
