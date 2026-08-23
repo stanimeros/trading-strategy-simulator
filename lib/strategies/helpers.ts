@@ -58,7 +58,7 @@ export function vwap(candles: Candle[], period: number, index: number): number |
 // sma/rsi/etc. above which recompute from scratch per index, because EMA is recursive
 // (each point depends on the previous EMA value, not just a fixed window of raw inputs).
 // Seeded with a plain SMA of the first `period` values, matching the standard convention.
-export function emaSeries(values: number[], period: number): (number | null)[] {
+function emaSeries(values: number[], period: number): (number | null)[] {
   const k = 2 / (period + 1);
   const result: (number | null)[] = new Array(values.length).fill(null);
   let sum = 0;

@@ -5,8 +5,6 @@ import { highestClose, sma, stddev } from "@/lib/strategies/helpers";
 // consistent with this project's preference for inspectable signals over a large
 // engineered feature set (literature/gaps.md: meta-labeling should stay a thin layer on
 // top of the rule-based signal, not become its own opaque model).
-export const FEATURE_NAMES = ["volatilityPct", "trendPositionPct", "breakoutStrengthPct"] as const;
-
 const VOLATILITY_PERIOD = 20;
 const TREND_PERIOD = 50;
 

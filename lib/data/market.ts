@@ -28,7 +28,7 @@ const memoryCache = new Map<string, Candle[]>();
 // Reads only what's already on disk/in memory — never calls Binance. Downloading is a
 // deliberate, explicit action (scripts/download-data.ts), not something a page load or
 // API request should trigger as a side effect.
-export function getCachedHistory(assetId: string): Candle[] {
+function getCachedHistory(assetId: string): Candle[] {
   const cached = peekFullHistoryCache(assetId);
   if (!cached) {
     throw new Error(`No cached history for ${assetId} — run \`npm run download-data\` first.`);
