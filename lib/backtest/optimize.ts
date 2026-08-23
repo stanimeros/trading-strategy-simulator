@@ -1,6 +1,7 @@
 import { AssetDefinition, Candle, StrategyDefinition, StrategyParamSchema } from "@/lib/types";
 import { ANNUALIZATION_FACTOR, runBacktest } from "@/lib/backtest/engine";
 import { deflatedSharpeRatio } from "@/lib/backtest/deflatedSharpe";
+import { probabilityOfBacktestOverfitting } from "@/lib/backtest/pbo";
 import { CandleSplit, splitCandles } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
 import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
@@ -38,6 +39,12 @@ export interface OptimizeResult {
   // the search's own trials — see lib/backtest/deflatedSharpe.ts. Below ~0.95 is
   // conventionally read as "not yet distinguishable from noise."
   deflatedSharpe: number;
+  // Probability of Backtest Overfitting via CSCV — see lib/backtest/pbo.ts. A second,
+  // differently-constructed overfitting signal alongside deflatedSharpe (resampling the
+  // finalists' own validation data rather than assuming a trial-Sharpe distribution).
+  // null when there wasn't enough validation data/finalists to run the test. > 0.5 is
+  // conventionally read as "more likely overfit than not."
+  pbo: number | null;
 }
 
 function toPerf(result: {
@@ -174,6 +181,7 @@ interface SearchResult {
   validation: ReturnType<typeof backtestOn>;
   test: ReturnType<typeof backtestOn>;
   trialSharpes: number[]; // per-period Sharpe of every grid/VNS candidate scored on train
+  pbo: number | null; // CSCV overfitting probability across the validation finalists
 }
 
 // Grid-searches a strategy's parameters on TRAIN for broad coverage, then refines around
@@ -243,9 +251,18 @@ function searchBestParams(
   // strategy came back with DSR ≈ 0, including a strong, literature-supported Sharpe).
   // Excludes low-trade candidates for the same reason trainScore/validationScore do: a
   // config with a handful of trades can show a wild Sharpe that isn't a real trial.
-  const trialSharpes = validationResults
-    .filter((v) => v.result.numTrades >= MIN_TRADES)
-    .map((v) => v.result.sharpeRatio / ANNUALIZATION_FACTOR);
+  const qualifyingValidationResults = validationResults.filter((v) => v.result.numTrades >= MIN_TRADES);
+
+  const trialSharpes = qualifyingValidationResults.map(
+    (v) => v.result.sharpeRatio / ANNUALIZATION_FACTOR
+  );
+
+  // Same finalist set DSR uses as its trial population, resampled instead of scored
+  // directly — see lib/backtest/pbo.ts for why this is a differently-constructed check,
+  // not a duplicate of trialSharpes above.
+  const pbo = probabilityOfBacktestOverfitting({
+    candidateReturns: qualifyingValidationResults.map((v) => v.result.periodReturns),
+  });
 
   return {
     bestParams: best.params,
@@ -253,6 +270,7 @@ function searchBestParams(
     validation: bestValidation,
     test: testResult,
     trialSharpes,
+    pbo,
   };
 }
 
@@ -298,5 +316,6 @@ export function optimizeStrategy(
       periodReturns: primary.test.periodReturns,
       trialSharpes: primary.trialSharpes,
     }),
+    pbo: primary.pbo,
   };
 }

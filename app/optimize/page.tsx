@@ -201,16 +201,22 @@ export default function OptimizePage() {
 
   const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
   // A high Sharpe on a handful of trades is mostly luck, not a real "best" — exclude
-  // low-sample and unstable rows (see badges below), and rows whose Sharpe doesn't clear
-  // the deflated-Sharpe significance bar (literature/backtest-methodology.md) — otherwise
-  // "best fit" can land on the search's own luckiest trial rather than a real edge.
+  // low-sample and unstable rows (see badges below), and rows that don't clear BOTH
+  // overfitting checks (GOAL.md's definition of "works"): the deflated-Sharpe
+  // significance bar (literature/backtest-methodology.md) and the CSCV overfitting
+  // probability (literature/optimization-techniques.md, lib/backtest/pbo.ts) — DSR alone
+  // turned out to be optimistic (literature/README.md), so a null/high PBO disqualifies
+  // just like a low DSR does, otherwise "best fit" can land on a pick that only one of the
+  // two independent checks would trust.
   const best = sortedRows.find((r) => {
     const meta = strategies.find((s) => s.id === r.strategyId);
     return (
       meta?.status !== "orphaned" &&
       r.test.numTrades >= 30 &&
       !r.stability.isSpike &&
-      r.deflatedSharpe >= 0.95
+      r.deflatedSharpe >= 0.95 &&
+      r.pbo != null &&
+      r.pbo <= 0.5
     );
   });
 
@@ -320,6 +326,10 @@ export default function OptimizePage() {
                     // just 5 test trades collapsed to noise the moment more coins were added).
                     const lowSample = r.test.numTrades < 30;
                     const notSignificant = r.test.sharpeRatio > 0 && r.deflatedSharpe < 0.95;
+                    // CSCV overfitting check (lib/backtest/pbo.ts) — a second, differently-
+                    // constructed diagnostic alongside DSR above. > 0.5 conventionally reads
+                    // as "more likely overfit than not."
+                    const highOverfitRisk = r.pbo != null && r.pbo > 0.5;
                     const strategyMeta = strategies.find((s) => s.id === r.strategyId);
                     return (
                       <Fragment key={key}>
@@ -385,6 +395,15 @@ export default function OptimizePage() {
                                   title="Deflated Sharpe Ratio — accounts for how many configs were searched"
                                 >
                                   DSR {r.deflatedSharpe.toFixed(2)}
+                                </Badge>
+                              )}
+                              {highOverfitRisk && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-red-500/40 text-red-500"
+                                  title="Probability of Backtest Overfitting (CSCV) — how often the validation winner would've been the wrong pick under a different equally-valid slicing of the same data"
+                                >
+                                  PBO {r.pbo?.toFixed(2)}
                                 </Badge>
                               )}
                             </div>
@@ -472,6 +491,14 @@ export default function OptimizePage() {
                                   <span className="text-xs text-muted-foreground">
                                     {r.deflatedSharpe.toFixed(2)} probability this Sharpe beats the
                                     best of the search&apos;s own trials by chance
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs font-medium">Backtest overfitting (PBO):</span>{" "}
+                                  <span className="text-xs text-muted-foreground">
+                                    {r.pbo == null
+                                      ? "not enough validation data/finalists to run the check"
+                                      : `${r.pbo.toFixed(2)} probability the validation winner would've been the wrong pick under a different slicing of the same data`}
                                   </span>
                                 </div>
                               </div>

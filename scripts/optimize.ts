@@ -72,7 +72,7 @@ async function main() {
         writeOptimizeCache(matrix, Date.now());
         console.log(
           `${asset.symbol}: ${strategy.name} — test Sharpe ${result.test.sharpeRatio.toFixed(2)} ` +
-            `(DSR ${result.deflatedSharpe.toFixed(2)})`
+            `(DSR ${result.deflatedSharpe.toFixed(2)}, PBO ${result.pbo === null ? "n/a" : result.pbo.toFixed(2)})`
         );
       } else {
         console.log(`${asset.symbol}: ${strategy.name} skipped — not enough data for a split.`);

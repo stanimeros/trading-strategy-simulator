@@ -4,7 +4,12 @@ Build a diverse set of trading strategies, test them across a diverse set of coi
 
 ## What "works" means
 
-A single (strategy, coin) cell that clears the deflated-Sharpe significance bar (`deflatedSharpe >= 0.95`, `lib/backtest/deflatedSharpe.ts`) on the held-out test split, with a large enough real, un-gamed win — not a coincidental high raw Sharpe on a handful of trades. Finding **one or two such cells** is success. It's fine, expected even, for most (strategy, coin) combinations to not work.
+A single (strategy, coin) cell that clears **both** of two independent overfitting checks on the held-out test split, with a large enough real, un-gamed win — not a coincidental high raw Sharpe on a handful of trades:
+
+1. **Deflated Sharpe Ratio ≥ 0.95** (`lib/backtest/deflatedSharpe.ts`) — is the Sharpe distinguishable from the best of the search's own trials, assuming a trial-Sharpe distribution.
+2. **Probability of Backtest Overfitting ≤ 0.5** (`lib/backtest/pbo.ts`, via Combinatorially Symmetric Cross-Validation) — does the validation winner also generalize under a different, equally-valid slicing of the same data, with no distributional assumption.
+
+The two checks are differently constructed and can disagree — DSR alone was found to be optimistic (see Current status below), which is why PBO was added rather than treated as redundant. Finding **one or two cells that clear both** is success. It's fine, expected even, for most (strategy, coin) combinations to not work.
 
 ## Why this framing, not "make every strategy work everywhere"
 
@@ -20,6 +25,12 @@ Early rounds of this project chased mean Sharpe across all 20 assets per strateg
 
 ## Current status
 
-See `literature/README.md` for the full evidence table and history. As of the last full run, scanning all 3 active strategies × 20 coins (60 cells): **exactly one cell clears the significance bar — Momentum Breakout on XAU (gold): Sharpe 2.09, DSR 0.987.** This is the kind of result the project is actually looking for — not "does Momentum Breakout work on all 20 coins" (it doesn't, and doesn't need to).
+See `literature/README.md` for the full evidence table and history. As of the last full run, scanning all 3 active strategies × 20 coins (60 cells) with both checks now in place: **zero cells clear both DSR ≥ 0.95 and PBO ≤ 0.5.** There is currently no confirmed (strategy, coin) win by this project's own definition of "works."
 
-Caveats worth remembering before treating this as final: it's only 10 test trades (the `MIN_TRADES` floor — DSR already discounts for how many configs were searched, but a small absolute trade count is still inherently noisier than a larger one), and widening Momentum Breakout's search range a third time actually *weakened* the next-best candidate (UNI: DSR 0.90 → 0.83) — widening isn't free, it can dilute a previously-good result by shifting which config validation ends up preferring. Next-best, for context: SHIB Momentum Breakout (Sharpe 0.98, DSR 0.85), UNI Momentum Breakout (0.85, 0.83), LINK VWAP Reversion (0.79, 0.84) — none clear 0.95, but worth revisiting rather than discarding.
+This is a real finding, not a bug — it corrects an earlier, DSR-only reading of the same data. **Momentum Breakout on XAU (gold)** clears DSR alone (Sharpe 2.06, DSR 0.97) but has a **PBO of 0.69**, above the "more likely overfit than not" reading — under CSCV resampling, the config that looked best on one slice of validation data more often than not ranked below-median on a different, equally-valid slice. It's still the closest thing to a candidate the project has (only cell to clear DSR at all), just not yet a confirmed one. It's also only 10 test trades (the `MIN_TRADES` floor), which is inherently noisy regardless of either check.
+
+Momentum-breakout's next-best DSR candidates read the same way once PBO is applied: SHIB (Sharpe 0.98, DSR 0.85, PBO 1.00), UNI (0.64, DSR 0.76, PBO 1.00), FET (0.45, DSR 0.71, PBO 1.00) — every one at maximal CSCV overfitting risk. This is a systematic pattern for this strategy (mean PBO 0.83 across all 20 assets, 89% of cells above 0.5), not noise on one cell — consistent with the strategy's search range having been widened three times to find any positive signal at all (see `literature/existing-strategies.md`, `literature/backtest-methodology.md`). SOL Intraday Momentum is the closest miss on DSR (0.92, just under the bar) but does clear PBO comfortably (0.25) — worth watching if DSR nudges up on a future data refresh. LINK VWAP Reversion (Sharpe 0.79, DSR 0.84) has too little validation data for PBO to return anything (`null`) — neither confirmed nor contradicted.
+
+Also surfaced by the PBO re-run, unrelated to overfitting per se: momentum-breakout on the three shortest-history assets (PEPE, SUI, ARB, ~29-30k candles vs. 50k-79k elsewhere) now picks a degenerate validation winner (`lookback=2h, maxHoldHours=601h`, ~750-850 test trades, test return ≈ -100%) — likely thin train/validation windows letting the search lock onto a fee/slippage-driven whipsaw corner of the grid. Not yet investigated further.
+
+**Where this leaves the project:** back to zero confirmed wins, same as the pre-widening state `literature/README.md` describes as the original motivation for orphaning 5 of 8 strategies — except now with a materially more trustworthy bar, and a specific, named near-miss (XAU) to revisit rather than a blank slate. The honest next step is more search-range/strategy work aimed at clearing *both* checks, not declaring victory on DSR alone again.
