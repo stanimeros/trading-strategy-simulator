@@ -50,7 +50,7 @@ export default function DataPage() {
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold">Βήμα 1 — Δεδομένα</h1>
-            <Badge variant="secondary">1 από 3</Badge>
+            <Badge variant="secondary">1 από 4</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
             Εδώ βλέπεις αν έχουμε ήδη κατεβάσει τις τιμές κάθε νομίσματος.

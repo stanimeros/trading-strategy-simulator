@@ -305,15 +305,20 @@ function SimulatorInner() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-semibold">Δοκιμή</h1>
-              <Badge variant="secondary">3 από 3</Badge>
+              <Badge variant="secondary">3 από 4</Badge>
             </div>
             <p className="text-sm text-muted-foreground max-w-3xl">
               Δοκίμασε μια στρατηγική και δες πώς θα τα είχε πάει, με γράφημα και
               πλήρες ιστορικό συναλλαγών.
             </p>
-            <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
-              ← Πίσω στις στρατηγικές
-            </Link>
+            <div className="flex gap-3">
+              <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
+                ← Πίσω στις στρατηγικές
+              </Link>
+              <Link href="/portfolio" className="text-xs text-primary underline underline-offset-2">
+                Χαρτοφυλάκιο →
+              </Link>
+            </div>
           </div>
 
           <div className="flex flex-col items-end gap-1">

@@ -10,6 +10,7 @@
     "download-data": "tsx scripts/download-data.ts",
     "optimize": "tsx scripts/optimize.ts",
     "merge-optimize-results": "tsx scripts/merge-optimize-results.ts",
+    "portfolio": "tsx scripts/portfolio.ts",
     "smoke-test": "tsx scripts/smoke-test.ts",
     "metaLabel": "tsx scripts/metaLabel.ts"
   },

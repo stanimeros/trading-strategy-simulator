@@ -320,7 +320,7 @@ export default function OptimizePage() {
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold">Βήμα 2 — Στρατηγικές</h1>
-            <Badge variant="secondary">2 από 3</Badge>
+            <Badge variant="secondary">2 από 4</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
             Για κάθε νόμισμα και κάθε στρατηγική, δοκιμάζουμε πολλές ρυθμίσεις σε παλιά
@@ -330,6 +330,12 @@ export default function OptimizePage() {
           <div className="flex gap-3 pt-1">
             <Link href="/data" className="text-xs text-primary underline underline-offset-2">
               ← Πίσω στα δεδομένα
+            </Link>
+            <Link href="/simulator" className="text-xs text-primary underline underline-offset-2">
+              Δοκιμή →
+            </Link>
+            <Link href="/portfolio" className="text-xs text-primary underline underline-offset-2">
+              Χαρτοφυλάκιο →
             </Link>
           </div>
         </header>
