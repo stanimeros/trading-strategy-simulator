@@ -35,6 +35,40 @@ export function lowestClose(candles: Candle[], period: number, index: number): n
   return min;
 }
 
+export function highestHigh(candles: Candle[], period: number, index: number): number | null {
+  if (index + 1 < period) return null;
+  let max = -Infinity;
+  for (let i = index - period + 1; i <= index; i++) max = Math.max(max, candles[i].high);
+  return max;
+}
+
+export function lowestLow(candles: Candle[], period: number, index: number): number | null {
+  if (index + 1 < period) return null;
+  let min = Infinity;
+  for (let i = index - period + 1; i <= index; i++) min = Math.min(min, candles[i].low);
+  return min;
+}
+
+// Average True Range — mean of the true range (the widest of: high-low, |high-prevClose|,
+// |low-prevClose|) over the window. Uses a plain moving average rather than Wilder's
+// smoothing (the classic ATR convention) — close enough for this codebase's purpose
+// (a volatility-scaled band offset, not a precise indicator match to charting software)
+// and consistent with sma/rsi/stddev above all being plain-window recomputations.
+export function atr(candles: Candle[], period: number, index: number): number | null {
+  if (index + 1 < period) return null;
+  let sum = 0;
+  for (let i = index - period + 1; i <= index; i++) {
+    const prevClose = i > 0 ? candles[i - 1].close : candles[i].close;
+    const tr = Math.max(
+      candles[i].high - candles[i].low,
+      Math.abs(candles[i].high - prevClose),
+      Math.abs(candles[i].low - prevClose)
+    );
+    sum += tr;
+  }
+  return sum / period;
+}
+
 export function stddev(candles: Candle[], period: number, index: number): number | null {
   const mean = sma(candles, period, index);
   if (mean === null) return null;

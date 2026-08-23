@@ -1,10 +1,13 @@
-// Combines every (strategy, asset) pair that clears GOAL.md's own "works" bar — DSR >=
-// 0.95 AND PBO <= 0.5 — into a single equal-weighted portfolio equity curve, instead of
-// treating all active strategies as equally trustworthy (literature/gaps.md already
-// argued against an ensemble/regime-router over mostly-losing components; this only ever
-// includes pairs that individually earned their place). Grows automatically as more pairs
-// qualify on future `npm run optimize` runs. Shared by scripts/portfolio.ts (CLI) and
-// app/api/portfolio/route.ts (the app's Step 4 page) so both read the exact same result.
+// Combines every (strategy, asset) pair that clears the "confirmed" significance tier —
+// into a single equal-weighted portfolio equity curve, instead of treating all active
+// strategies as equally trustworthy (literature/gaps.md already argued against an
+// ensemble/regime-router over mostly-losing components; this only ever includes pairs
+// that individually earned their place). "Probable"-tier pairs (see
+// lib/backtest/significance.ts, literature/dsr-pbo-threshold-calibration.md) are
+// surfaced separately as a watchlist, not funded — real capital only goes to the
+// stronger bar. Grows automatically as more pairs qualify on future `npm run optimize`
+// runs. Shared by scripts/portfolio.ts (CLI) and app/api/portfolio/route.ts (the app's
+// Step 4 page) so both read the exact same result.
 import { AssetDefinition, StrategyDefinition } from "@/lib/types";
 import { getAsset } from "@/lib/data/assets";
 import { downloadFullHistory } from "@/lib/data/market";
@@ -12,6 +15,7 @@ import { getStrategy } from "@/lib/strategies";
 import { runBacktest } from "@/lib/backtest/engine";
 import { SLIPPAGE_BPS_BY_TIER } from "@/lib/backtest/slippageDefaults";
 import { OptimizeCache } from "@/lib/data/optimizeCache";
+import { classifySignificance } from "@/lib/backtest/significance";
 import { HOUR_MS } from "@/lib/time";
 
 const TOTAL_CAPITAL = 1000;
@@ -48,6 +52,7 @@ export interface PortfolioComponentResult {
 
 export interface PortfolioResult {
   qualifying: QualifyingPair[];
+  watchlist: QualifyingPair[]; // "probable" tier — surfaced, not funded
   windowStart: number;
   windowEnd: number;
   components: PortfolioComponentResult[];
@@ -58,14 +63,14 @@ export interface PortfolioResult {
   perPairCapital: number;
 }
 
-export function findQualifyingPairs(cache: OptimizeCache): QualifyingPair[] {
-  const qualifying: QualifyingPair[] = [];
+function collectPairs(cache: OptimizeCache, tier: "confirmed" | "probable"): QualifyingPair[] {
+  const pairs: QualifyingPair[] = [];
   for (const entry of cache.matrix) {
     const splitRanges = entry.splitRanges as SplitRanges | null;
     if (!splitRanges) continue;
     for (const r of entry.results) {
-      if (r.deflatedSharpe >= 0.95 && r.pbo !== null && r.pbo <= 0.5) {
-        qualifying.push({
+      if (classifySignificance(r.deflatedSharpe, r.pbo) === tier) {
+        pairs.push({
           assetId: entry.assetId,
           assetSymbol: entry.assetSymbol,
           strategyId: r.strategyId,
@@ -74,19 +79,30 @@ export function findQualifyingPairs(cache: OptimizeCache): QualifyingPair[] {
           testRange: splitRanges.test,
           sharpeRatio: r.test.sharpeRatio,
           deflatedSharpe: r.deflatedSharpe,
-          pbo: r.pbo,
+          pbo: r.pbo as number,
         });
       }
     }
   }
-  return qualifying;
+  return pairs;
 }
 
-// Returns null when there's nothing to allocate to (no qualifying pairs) or the
+export function findQualifyingPairs(cache: OptimizeCache): QualifyingPair[] {
+  return collectPairs(cache, "confirmed");
+}
+
+export function findWatchlistPairs(cache: OptimizeCache): QualifyingPair[] {
+  return collectPairs(cache, "probable");
+}
+
+// Returns null when there's nothing to allocate to (no confirmed-tier pairs) or the
 // qualifying pairs' test windows don't overlap (possible once pairs come from assets
 // with very different history lengths) — both are honest, expected states, not errors.
+// Callers that also want the watchlist when this returns null should call
+// findWatchlistPairs(cache) separately (app/api/portfolio/route.ts does this).
 export async function computePortfolio(cache: OptimizeCache): Promise<PortfolioResult | null> {
   const qualifying = findQualifyingPairs(cache);
+  const watchlist = findWatchlistPairs(cache);
   if (qualifying.length === 0) return null;
 
   // All components share the overlapping window across their (possibly different, since
@@ -176,6 +192,7 @@ export async function computePortfolio(cache: OptimizeCache): Promise<PortfolioR
 
   return {
     qualifying,
+    watchlist,
     windowStart,
     windowEnd,
     components,

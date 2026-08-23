@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -43,11 +43,70 @@ interface Portfolio {
   perPairCapital: number;
 }
 
+// "Probable" tier (DSR >= 0.80 AND PBO <= 0.6, see lib/backtest/significance.ts,
+// literature/dsr-pbo-threshold-calibration.md) — literature-supported as real,
+// borderline evidence, surfaced here for visibility but deliberately NOT funded the way
+// "confirmed" pairs are, since it's a weaker bar than DSR >= 0.95 AND PBO <= 0.5.
+function Watchlist({ pairs }: { pairs: QualifyingPair[] }) {
+  if (pairs.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Watchlist — πιθανά ζευγάρια</CardTitle>
+        <CardDescription>
+          Περνάνε DSR ≥ 0.80 ΚΑΙ PBO ≤ 0.6 — πιθανή ένδειξη, όχι τόσο ισχυρή όσο η πλήρης
+          σημαντικότητα. Δεν παίρνουν κεφάλαιο στο χαρτοφυλάκιο παραπάνω, μόνο εμφανίζονται εδώ.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Νόμισμα</TableHead>
+              <TableHead>Στρατηγική</TableHead>
+              <TableHead>DSR</TableHead>
+              <TableHead>PBO</TableHead>
+              <TableHead>Sharpe</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pairs.map((p) => (
+              <TableRow key={`${p.assetId}-${p.strategyId}`}>
+                <TableCell className="font-medium">{p.assetSymbol}</TableCell>
+                <TableCell>{p.strategyName}</TableCell>
+                <TableCell className="text-yellow-500">{p.deflatedSharpe.toFixed(2)}</TableCell>
+                <TableCell className="text-yellow-500">{p.pbo.toFixed(2)}</TableCell>
+                <TableCell>{p.sharpeRatio.toFixed(2)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
 // Minimal single-line equity chart — the portfolio curve isn't tied to one asset's
 // candles/buy-sell markers like EquityChart (app/components/EquityChart.tsx), so this
 // stays deliberately simpler: just the shape of combined equity over time.
 function PortfolioEquityChart({ points }: { points: { date: string; equity: number }[] }) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+
+  // Measures the actual rendered width via ResizeObserver rather than once via a callback
+  // ref — measuring once can permanently stick at 0 (e.g. if the container hasn't been
+  // laid out yet on first commit), leaving the chart blank forever even with valid data.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w) setWidth(w);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   if (points.length < 2) {
     return <div className="text-sm text-muted-foreground">Δεν υπάρχουν αρκετά δεδομένα για γράφημα.</div>;
   }
@@ -62,12 +121,7 @@ function PortfolioEquityChart({ points }: { points: { date: string; equity: numb
   const coords = equities.map((e, i) => `${xFor(i).toFixed(1)},${yFor(e).toFixed(1)}`);
 
   return (
-    <div
-      ref={(el) => {
-        if (el && width === 0) setWidth(el.getBoundingClientRect().width);
-      }}
-      className="w-full"
-    >
+    <div ref={containerRef} className="w-full">
       {width > 0 && (
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
           <polyline
@@ -109,6 +163,7 @@ export default function PortfolioPage() {
   const [loading, setLoading] = useState(true);
   const [cached, setCached] = useState(false);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
+  const [watchlist, setWatchlist] = useState<QualifyingPair[]>([]);
 
   useEffect(() => {
     fetch("/api/portfolio")
@@ -116,6 +171,7 @@ export default function PortfolioPage() {
       .then((data) => {
         setCached(Boolean(data.cached));
         setPortfolio(data.portfolio ?? null);
+        setWatchlist(data.watchlist ?? []);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -154,11 +210,13 @@ export default function PortfolioPage() {
         {!loading && cached && !portfolio && (
           <Card>
             <CardContent className="text-sm text-muted-foreground py-8 text-center">
-              Κανένα ζευγάρι δεν περνάει και τα δύο τεστ σημαντικότητας αυτή τη στιγμή —
+              Κανένα ζευγάρι δεν περνάει το confirmed τεστ σημαντικότητας αυτή τη στιγμή —
               αυτή είναι η ειλικρινής κατάσταση των στοιχείων, όχι σφάλμα.
             </CardContent>
           </Card>
         )}
+
+        {!loading && !portfolio && <Watchlist pairs={watchlist} />}
 
         {!loading && portfolio && (
           <>
@@ -224,6 +282,8 @@ export default function PortfolioPage() {
                 </Table>
               </CardContent>
             </Card>
+
+            <Watchlist pairs={watchlist} />
           </>
         )}
       </div>

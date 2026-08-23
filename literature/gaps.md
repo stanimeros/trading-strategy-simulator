@@ -1,5 +1,32 @@
 # Gaps — techniques not in the current strategy set at all
 
+### Supertrend and Ichimoku Cloud — closed, implemented
+**Was a gap, now `lib/strategies/supertrend.ts` and `lib/strategies/ichimoku.ts`.** Researched
+as candidates mechanically distinct from the 11 already implemented. Supertrend (ATR-trailing
+band, flips above/below price) has a real BTC-specific backtest ([Boring Edge](https://boringedge.com/bitcoin-supertrend-strategy-backtest/)):
+33.0% CAGR vs. buy-and-hold's 37.6%, but max drawdown -61.5% vs. -83.2% and only 49.5%
+time-in-market — meaningfully better capital protection than pure buy-and-hold, a different
+risk profile than this codebase's existing trend strategies. Ichimoku Cloud (5-line
+tenkan/kijun/senkou-span system) is the most mechanically distinct addition — no other
+multi-line confirmation system exists in the set — with a practitioner 8-year BTC backtest
+showing +182% total return on just 12 trades / 22% time-in-market ([Coinquant](https://www.coinquant.ai/blog/ichimoku-cloud-strategy-on-bitcoin-8-years-of-backtest-results)),
+low enough trade frequency to plausibly survive realistic fees the way several higher-frequency
+strategies here didn't. Both sourced from practitioner backtests, not peer-reviewed papers —
+treat their empirical claims with the same skepticism as the original 8's "849.8% ROI" SMA
+claim until re-verified against this project's own DSR/PBO machinery.
+
+**ADX/DI trend-strength gate — still a gap, better as a filter than a standalone strategy.**
+Mixed evidence: some sources report ADX filtering meaningfully improves trend-strategy Sharpe by
+excluding ranging-market whipsaws, but `chart-analysis-techniques.md` already flags a
+counter-example where ADX filtering *hurt* elsewhere. Not implemented as its own strategy —
+better scoped as an optional gate parameter on an existing trend strategy (momentum-breakout or
+weekly-momentum) and tested empirically, not assumed to help.
+
+**Not recommended: day-of-week/weekend seasonality.** Recent evidence is skeptical — one 2024+
+study found any day-of-week effect concentrated entirely in a narrow Sunday 23:00-00:00 UTC
+window that vanishes once intraday fixed effects are controlled for, and a separate paper found
+Bitcoin's historical Monday effect didn't persist past 2015.
+
 ### Statistical arbitrage / pairs trading (cointegration)
 **Strong literature support, but doesn't fit this codebase's architecture without material new infrastructure.** Real academic backing: an arXiv paper (*Evaluation of Dynamic Cointegration-Based Pairs Trading*) and an Erasmus thesis (*Pairs Trading in the Cryptocurrency Market*) both use Engle-Granger/Johansen cointegration on crypto pairs. Cited results (internally consistent across sources, not independently verified): Sharpe 1.58-2.45, low beta (0.09-0.18) — genuinely market-neutral, a structurally different risk profile than anything in the current set (100% single-asset directional). **Why it's a real gap, not "just add a 9th strategy":** the `StrategyDefinition` interface, engine, and optimizer are all built around one asset's own candle history (`generateSignals(candles, params)`); pairs trading needs two correlated price series, a rolling cointegration/spread test, and simultaneous long+short execution — none of which exists. Worth it only if/when the project moves toward genuinely multi-asset strategies.
 
@@ -29,3 +56,10 @@
 - [Does Meta Labeling Add to Signal Efficacy? (Hudson & Thames)](https://hudsonthames.org/does-meta-labeling-add-to-signal-efficacy-triple-barrier-method/)
 - [Market Regime Detection using Hidden Markov Models in QSTrader (QuantStart)](https://www.quantstart.com/articles/market-regime-detection-using-hidden-markov-models-in-qstrader/)
 - [Hidden Markov Model Market Regimes (QuantifiedStrategies)](https://www.quantifiedstrategies.com/hidden-markov-model-market-regimes-how-hmm-detects-market-regimes-in-trading-strategies/)
+- [Bitcoin Supertrend Strategy Backtest (Boring Edge)](https://boringedge.com/bitcoin-supertrend-strategy-backtest/)
+- [The Supertrend Indicator Backtested (Quantified Strategies)](https://quantifiedstrategies.substack.com/p/supertrend-indicator)
+- [ADX Trading Strategy: How to Filter Weak Trends (quant-signals.com)](https://quant-signals.com/adx-trading-strategy/)
+- [ADX Indicator in Crypto Trading (BingX Academy)](https://bingx.com/en/learn/how-to-use-adx-indicator-in-crypto-trading)
+- [Ichimoku Cloud Strategy on Bitcoin: 8 Years of Backtest Results (Coinquant)](https://www.coinquant.ai/blog/ichimoku-cloud-strategy-on-bitcoin-8-years-of-backtest-results)
+- [Are Day-of-the-Week Effects in Cryptocurrencies Real? (mlquants)](https://mlquants.substack.com/p/are-day-of-the-week-effects-in-cryptocurrencies)
+- [Bitcoin's Weekend Effect: Returns, Volatility, and Volume 2014-2024 (ResearchGate)](https://www.researchgate.net/publication/396418897_Bitcoin's_Weekend_Effect_Returns_Volatility_and_Volume_2014-2024)

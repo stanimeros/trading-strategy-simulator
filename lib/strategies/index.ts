@@ -10,6 +10,8 @@ import { volatilitySqueezeBreakoutStrategy } from "@/lib/strategies/volatilitySq
 import { weeklyMomentumStrategy } from "@/lib/strategies/weeklyMomentum";
 import { macdTrendStrategy } from "@/lib/strategies/macdTrend";
 import { shortTermReversalStrategy } from "@/lib/strategies/shortTermReversal";
+import { supertrendStrategy } from "@/lib/strategies/supertrend";
+import { ichimokuStrategy } from "@/lib/strategies/ichimoku";
 
 export const STRATEGIES: StrategyDefinition[] = [
   intradayMomentumStrategy,
@@ -23,6 +25,8 @@ export const STRATEGIES: StrategyDefinition[] = [
   weeklyMomentumStrategy,
   macdTrendStrategy,
   shortTermReversalStrategy,
+  supertrendStrategy,
+  ichimokuStrategy,
 ];
 
 export function getStrategy(id: string): StrategyDefinition | undefined {

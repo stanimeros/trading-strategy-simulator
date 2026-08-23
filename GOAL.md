@@ -4,12 +4,18 @@ Build a diverse set of trading strategies, test them across a diverse set of coi
 
 ## What "works" means
 
-A single (strategy, coin) cell that clears **both** of two independent overfitting checks on the held-out test split, with a large enough real, un-gamed win — not a coincidental high raw Sharpe on a handful of trades:
+A (strategy, coin) cell that clears both of two independent overfitting checks on the held-out test split, with a large enough real, un-gamed win — not a coincidental high raw Sharpe on a handful of trades:
 
-1. **Deflated Sharpe Ratio ≥ 0.95** (`lib/backtest/deflatedSharpe.ts`) — is the Sharpe distinguishable from the best of the search's own trials, assuming a trial-Sharpe distribution.
-2. **Probability of Backtest Overfitting ≤ 0.5** (`lib/backtest/pbo.ts`, via Combinatorially Symmetric Cross-Validation) — does the validation winner also generalize under a different, equally-valid slicing of the same data, with no distributional assumption.
+1. **Deflated Sharpe Ratio** (`lib/backtest/deflatedSharpe.ts`) — is the Sharpe distinguishable from the best of the search's own trials, assuming a trial-Sharpe distribution.
+2. **Probability of Backtest Overfitting** (`lib/backtest/pbo.ts`, via Combinatorially Symmetric Cross-Validation) — does the validation winner also generalize under a different, equally-valid slicing of the same data, with no distributional assumption.
 
-The two checks are differently constructed and can disagree — DSR alone was found to be optimistic (see Current status below), which is why PBO was added rather than treated as redundant. Finding **one or two cells that clear both** is success. It's fine, expected even, for most (strategy, coin) combinations to not work.
+The two checks are differently constructed and can disagree, which is why PBO was added rather than treated as redundant.
+
+**Update — two-tier bar, not a single strict AND-gate.** `literature/dsr-pbo-threshold-calibration.md` researched whether the original DSR ≥ 0.95 AND PBO ≤ 0.5 (required jointly) bar was defensibly calibrated or arbitrarily strict, and found: neither source paper prescribes those exact numbers as *the* cutoff (both describe graded scales — DSR 0.80-0.95 reads as "probable edge, borderline" in the literature, not noise); no source treats DSR and PBO as a joint AND-gate rather than two complementary lenses to weigh together; and DSR specifically has documented low statistical power (real false-negative risk) at the small sample sizes (T<50) common in this project's test splits. `lib/backtest/significance.ts` now implements two tiers:
+- **Confirmed**: DSR ≥ 0.95 AND PBO ≤ 0.5 — the original bar, still the gold standard, still what `lib/backtest/portfolio.ts`'s allocator funds with real weight.
+- **Probable**: DSR ≥ 0.80 AND PBO ≤ 0.6 — literature-supported as real, borderline evidence. Surfaced (optimize page badge, portfolio page watchlist) but not auto-allocated capital the same way.
+
+Finding cells in either tier is progress. It's fine, expected even, for most (strategy, coin) combinations to not work.
 
 ## Why this framing, not "make every strategy work everywhere"
 

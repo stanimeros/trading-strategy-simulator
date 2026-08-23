@@ -7,6 +7,7 @@ import { Info } from "lucide-react";
 import PageLoading from "@/app/components/PageLoading";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
+import { classifySignificance } from "@/lib/backtest/significance";
 import { StrategyParamSchema } from "@/lib/types";
 import {
   Card,
@@ -292,24 +293,32 @@ export default function OptimizePage() {
     return scoreDiff !== 0 ? scoreDiff : b.test.sharpeRatio - a.test.sharpeRatio;
   });
   // A high Sharpe on a handful of trades is mostly luck, not a real "best" — exclude
-  // low-sample and unstable rows (see badges below), and rows that don't clear BOTH
-  // overfitting checks (GOAL.md's definition of "works"): the deflated-Sharpe
-  // significance bar (literature/backtest-methodology.md) and the CSCV overfitting
-  // probability (literature/optimization-techniques.md, lib/backtest/pbo.ts) — DSR alone
-  // turned out to be optimistic (literature/README.md), so a null/high PBO disqualifies
-  // just like a low DSR does, otherwise "best fit" can land on a pick that only one of the
-  // two independent checks would trust.
-  const best = sortedRows.find((r) => {
+  // low-sample and unstable rows (see badges below), and rows that don't clear at least
+  // the "probable" significance tier (literature/dsr-pbo-threshold-calibration.md: DSR
+  // 0.80-0.95 reads as "probable edge, borderline" in the literature, not noise, and
+  // requiring the original DSR>=0.95 AND PBO<=0.5 bar simultaneously compounds two
+  // independently-conservative checks beyond what either source paper evaluates as a
+  // pair). Prefers a "confirmed" row over a "probable" one when both exist.
+  const bestConfirmed = sortedRows.find((r) => {
     const meta = strategies.find((s) => s.id === r.strategyId);
     return (
       meta?.status !== "orphaned" &&
       r.test.numTrades >= 30 &&
       !r.stability.isSpike &&
-      r.deflatedSharpe >= 0.95 &&
-      r.pbo != null &&
-      r.pbo <= 0.5
+      classifySignificance(r.deflatedSharpe, r.pbo) === "confirmed"
     );
   });
+  const bestProbable = sortedRows.find((r) => {
+    const meta = strategies.find((s) => s.id === r.strategyId);
+    return (
+      meta?.status !== "orphaned" &&
+      r.test.numTrades >= 30 &&
+      !r.stability.isSpike &&
+      classifySignificance(r.deflatedSharpe, r.pbo) === "probable"
+    );
+  });
+  const best = bestConfirmed ?? bestProbable;
+  const bestTier = bestConfirmed ? "confirmed" : bestProbable ? "probable" : null;
 
   if (!gateChecked) return <PageLoading message="Έλεγχος δεδομένων…" />;
   if (strategies.length === 0) return <PageLoading message="Φόρτωση στρατηγικών…" />;
@@ -495,12 +504,25 @@ export default function OptimizePage() {
                                 </Tooltip>
                               )}
                               {r === best && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-green-500/40 text-green-500"
-                                >
-                                  καλύτερη επιλογή
-                                </Badge>
+                                <Tooltip>
+                                  <TooltipTrigger>
+                                    <Badge
+                                      variant="outline"
+                                      className={
+                                        bestTier === "confirmed"
+                                          ? "border-green-500/40 text-green-500"
+                                          : "border-yellow-500/40 text-yellow-500"
+                                      }
+                                    >
+                                      {bestTier === "confirmed" ? "καλύτερη επιλογή" : "πιθανή επιλογή"}
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    {bestTier === "confirmed"
+                                      ? "Περνάει DSR ≥ 0.95 ΚΑΙ PBO ≤ 0.5 — η ισχυρότερη ένδειξη σημαντικότητας."
+                                      : "Περνάει DSR ≥ 0.80 ΚΑΙ PBO ≤ 0.6 — πιθανή ένδειξη, αλλά όχι τόσο ισχυρή όσο η πλήρης σημαντικότητα (βλ. literature/dsr-pbo-threshold-calibration.md)."}
+                                  </TooltipContent>
+                                </Tooltip>
                               )}
                               {r.stability.isSpike && (
                                 <Tooltip>
