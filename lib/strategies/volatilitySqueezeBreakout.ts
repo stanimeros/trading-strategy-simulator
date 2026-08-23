@@ -57,9 +57,9 @@ export const volatilitySqueezeBreakoutStrategy: StrategyDefinition = {
   family: "trend",
   status: "orphaned",
   orphanedReason:
-    "-1.08 mean Sharpe, 10% of assets positive post-fix (literature/README.md round 2). Missing a confirmation filter the literature says helps (RSI/ADX), and the trailing-stop switch made it worse, not better.",
+    "Mean Sharpe -1.08, μόνο 10% των νομισμάτων θετικά (literature/README.md round 2). Λείπει ένα φίλτρο επιβεβαίωσης (RSI/ADX) που θα βοηθούσε, και το trailing-stop το χειροτέρεψε.",
   description:
-    "Waits for a period of unusually low volatility (a squeeze), then buys only if price then breaks out above its band — trading the expansion, not just any breakout.",
+    "Περιμένει μια περίοδο ασυνήθιστα χαμηλής διακύμανσης (squeeze), και αγοράζει μόνο αν η τιμή ξεσπάσει πάνω από τη μπάντα της — όχι σε οποιοδήποτε breakout.",
   paramSchema: [
     { key: "period", label: "Band period (hours)", min: 6, max: 48, step: 1, default: 20 },
     { key: "stdDevMult", label: "Band width (std devs)", min: 1, max: 4, step: 0.25, default: 2 },

@@ -44,9 +44,9 @@ export const bollingerMeanReversionStrategy: StrategyDefinition = {
   family: "reversion",
   status: "orphaned",
   orphanedReason:
-    "-1.21 mean Sharpe, 10% of assets positive post-fix (literature/README.md round 2). Literature says this needs a regime filter this codebase doesn't have — crypto trends persistently enough that naive reversion averages into ongoing moves.",
+    "Mean Sharpe -1.21, μόνο 10% των νομισμάτων θετικά (literature/README.md round 2). Χρειάζεται ένα regime filter που δεν έχουμε — τα crypto τείνουν να συνεχίζουν το trend τους πολύ ώρα, οπότε η απλή reversion στρατηγική χάνει.",
   description:
-    "Buys when price closes below its lower volatility band (statistically stretched), sells once it reverts back to the average.",
+    "Αγοράζει όταν η τιμή κλείνει κάτω από την κάτω μπάντα (πολύ χαμηλά στατιστικά), πουλάει όταν επιστρέψει στον μέσο όρο.",
   paramSchema: [
     { key: "period", label: "Band period (hours)", min: 6, max: 48, step: 1, default: 20 },
     { key: "stdDevMult", label: "Band width (std devs)", min: 1, max: 4, step: 0.25, default: 2 },

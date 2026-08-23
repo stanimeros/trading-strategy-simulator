@@ -25,9 +25,9 @@ export const smaCrossoverStrategy: StrategyDefinition = {
   family: "trend",
   status: "orphaned",
   orphanedReason:
-    "Worst strategy in the set post-fix: -2.28 mean Sharpe, 5% of assets positive (literature/README.md round 2). A trailing stop didn't help, likely worsened it (literature/risk-exit-design.md).",
+    "Η χειρότερη στρατηγική: mean Sharpe -2.28, μόνο 5% των νομισμάτων θετικά (literature/README.md round 2). Το trailing stop δεν βοήθησε, μάλλον το χειροτέρεψε.",
   description:
-    "Buys when the recent average price rises above the longer-term average (a sign of an uptrend), and sells when that reverses.",
+    "Αγοράζει όταν ο βραχυπρόθεσμος μέσος όρος τιμής ανεβαίνει πάνω από τον μακροπρόθεσμο (σημάδι ανοδικής τάσης), πουλάει όταν αντιστραφεί.",
   paramSchema: [
     { key: "shortPeriod", label: "Short MA period (hours)", min: 1, max: 24, step: 1, default: 3 },
     { key: "longPeriod", label: "Long MA period (hours)", min: 2, max: 48, step: 1, default: 12 },

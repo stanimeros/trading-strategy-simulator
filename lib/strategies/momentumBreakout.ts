@@ -50,7 +50,7 @@ export const momentumBreakoutStrategy: StrategyDefinition = {
   family: "trend",
   status: "active",
   description:
-    "Buys when the price breaks above its recent high, sells when it breaks below its recent low.",
+    "Αγοράζει όταν η τιμή ξεπερνάει το πρόσφατο υψηλό της, πουλάει όταν πέφτει κάτω από το πρόσφατο χαμηλό της.",
   paramSchema: [
     // Widened three times now (24h -> 200h -> 400h -> this). Each widen dropped the
     // fraction of assets pinned at the ceiling (20/20 implicitly at the original 24h,

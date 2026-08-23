@@ -57,7 +57,7 @@ export const intradayMomentumStrategy: StrategyDefinition = {
   family: "trend",
   status: "active",
   description:
-    "Buys when the price jumps up quickly, then sells if it drops too much or after a set number of hours.",
+    "Αγοράζει όταν η τιμή ανεβαίνει γρήγορα, πουλάει αν πέσει πολύ ή μετά από κάποιες ώρες.",
   paramSchema: [
     { key: "lookbackHours", label: "Momentum lookback (hours)", min: 1, max: 12, step: 1, default: 3 },
     { key: "triggerPct", label: "Momentum trigger (%)", min: 0.2, max: 10, step: 0.1, default: 1.5 },

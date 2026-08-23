@@ -40,9 +40,9 @@ export const obvTrendStrategy: StrategyDefinition = {
   family: "trend",
   status: "orphaned",
   orphanedReason:
-    "-1.75 mean Sharpe, 5% of assets positive post-fix (literature/README.md round 2). Weakest literature support of the eight (no academic source evaluates OBV standalone) and the trailing-stop switch didn't help.",
+    "Mean Sharpe -1.75, μόνο 5% των νομισμάτων θετικά (literature/README.md round 2). Το πιο αδύναμο από τις οκτώ στρατηγικές — δεν βοήθησε ούτε το trailing-stop.",
   description:
-    "Trades on volume flow instead of price pattern: buys when cumulative buying volume turns bullish relative to its trend, sells when it turns bearish.",
+    "Κοιτάει τον όγκο συναλλαγών αντί για την τιμή: αγοράζει όταν ο συσσωρευμένος όγκος αγορών γίνεται ανοδικός, πουλάει όταν γίνεται πτωτικός.",
   paramSchema: [
     { key: "shortPeriod", label: "Short OBV MA period (hours)", min: 2, max: 24, step: 1, default: 6 },
     { key: "longPeriod", label: "Long OBV MA period (hours)", min: 3, max: 72, step: 1, default: 24 },

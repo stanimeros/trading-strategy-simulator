@@ -43,7 +43,7 @@ export const vwapReversionStrategy: StrategyDefinition = {
   family: "reversion",
   status: "active",
   description:
-    "Buys when price trades well below its rolling volume-weighted average price, sells once it reverts back to VWAP.",
+    "Αγοράζει όταν η τιμή είναι πολύ κάτω από τον μέσο όρο τιμής βάσει όγκου (VWAP), πουλάει όταν επιστρέψει σε αυτόν.",
   paramSchema: [
     { key: "period", label: "VWAP window (hours)", min: 4, max: 72, step: 1, default: 24 },
     { key: "deviationPct", label: "Entry deviation below VWAP (%)", min: 0.5, max: 10, step: 0.1, default: 2 },

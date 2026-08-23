@@ -42,9 +42,9 @@ export const rsiMeanReversionStrategy: StrategyDefinition = {
   family: "reversion",
   status: "orphaned",
   orphanedReason:
-    "-1.65 mean Sharpe, 10% of assets positive post-fix (literature/README.md round 2). Literature suggests RSI-as-momentum (not reversion) is the better-supported use of this signal — see literature/existing-strategies.md.",
+    "Mean Sharpe -1.65, μόνο 10% των νομισμάτων θετικά (literature/README.md round 2). Η βιβλιογραφία δείχνει ότι το RSI δουλεύει καλύτερα ως momentum σήμα, όχι ως reversion.",
   description:
-    "Buys when the price looks oversold and likely to bounce back, sells once it looks overbought.",
+    "Αγοράζει όταν η τιμή φαίνεται πολύ χαμηλή και έτοιμη να ανακάμψει, πουλάει όταν φαίνεται πολύ ψηλά.",
   paramSchema: [
     { key: "period", label: "RSI period (hours)", min: 2, max: 24, step: 1, default: 6 },
     { key: "oversold", label: "Oversold threshold", min: 5, max: 45, step: 1, default: 30 },
