@@ -223,24 +223,37 @@ export default function OptimizePage() {
   // Structured as gate-score × magnitude-score, not a flat average of five numbers,
   // specifically so a big Sharpe can't buy back a failing DSR/PBO/sample-size the way a
   // simple weighted sum would — same "gate first, magnitude second" reasoning as the
-  // `best` gate. Each gate component reaches full credit (1.0) exactly at the same bar
-  // used elsewhere in this codebase (30 trades = not "thin", DSR 0.95 = the significance
-  // bar, PBO 0.5 = the overfit-more-likely-than-not bar); the gate score is the WEAKEST of
-  // the three, not their average, so one failing gate caps the whole score. Magnitude
-  // (Sharpe, return) only scales the remaining points once the gates are actually cleared.
-  // The 2.0 Sharpe and 50% return bars for full magnitude credit are this UI's own
-  // convention (2.0 matches the "great" Sharpe copy used elsewhere on this page; 50% has
-  // no literature backing, it's just a round, generous bar), not a literature-derived
-  // significance threshold like the other three.
+  // `best` gate. Every component is a *continuous* ramp across its own plausible range —
+  // none of them hard-floor to exactly 0 except at that range's genuine worst case — so
+  // the score spreads out to reflect "how close," not just pass/fail:
+  //   - trades/DSR/PBO each reach full credit (1.0) at the same bar used elsewhere in
+  //     this codebase (30 trades, DSR 0.95, PBO 0 — pboComp spans PBO's full [0,1] range
+  //     so the overfit-coin-flip bar, PBO 0.5, lands at HALF credit, not zero: a 0.51 is
+  //     not proof of overfitting and shouldn't score identically to a 0.99).
+  //   - Sharpe/return each span a symmetric window centered on breakeven (Sharpe 0 / 0%
+  //     return = half credit, not zero) out to +/-2.0 Sharpe and +/-50% return, so a
+  //     mildly negative result and a catastrophic one (-0.2 Sharpe vs -19 Sharpe) are no
+  //     longer indistinguishable at "0 credit" — only the truly worst-case end of the
+  //     window is. The +/-2.0 Sharpe and +/-50% return bars are this UI's own convention
+  //     (not literature-derived), chosen because 2.0 matches the "great" Sharpe copy used
+  //     elsewhere on this page.
+  // The gate score combines trades/DSR/PBO as a geometric mean rather than a strict
+  // min() — still pulled down hard by any one weak gate (a literal 0 on any of them still
+  // zeroes the gate, since that means "no evidence at all" or "certain overfit"), but two
+  // or three moderately-weak-but-real gates no longer collapse to the single worst one's
+  // value the way min() would. Magnitude (Sharpe, return) still only scales the points
+  // that clear the gates, and the overall score is still gate × magnitude, not a sum, so
+  // a big Sharpe still can't buy back a genuinely failing gate — it's the per-component
+  // shape that changed, not the "gate first" structure.
   function trustScore(r: FlatRow): number {
     const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
     const tradesComp = clamp01(r.test.numTrades / 30);
     const dsrComp = clamp01(r.deflatedSharpe / 0.95);
-    const pboComp = r.pbo == null ? 0 : clamp01(1 - r.pbo / 0.5);
-    const sharpeComp = clamp01(r.test.sharpeRatio / 2);
-    const returnComp = clamp01(r.test.totalReturnPct / 50);
+    const pboComp = r.pbo == null ? 0 : clamp01(1 - r.pbo);
+    const sharpeComp = clamp01((r.test.sharpeRatio + 2) / 4);
+    const returnComp = clamp01((r.test.totalReturnPct + 50) / 100);
 
-    const gateScore = Math.min(tradesComp, dsrComp, pboComp);
+    const gateScore = Math.cbrt(tradesComp * dsrComp * pboComp);
     const magnitudeScore = (sharpeComp + returnComp) / 2;
     return Math.round(100 * gateScore * magnitudeScore);
   }
