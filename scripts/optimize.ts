@@ -2,6 +2,13 @@
 // combination and writes the result matrix to .data/optimize-result.json. Run explicitly
 // with `npm run optimize` — never triggered by the app itself. Downloads/refreshes each
 // asset's history first (via downloadFullHistory) so results are always current.
+//
+// Supports two flags so a fast multi-core host can shard the run across processes
+// instead of looping over all 20 assets serially in one process (scripts/remote/
+// run-on-aida.sh: one process per asset, run in parallel, then merged by
+// scripts/merge-optimize-results.ts):
+//   --assets=id1,id2   only run these asset ids (default: all of them)
+//   --out=path         write the matrix here instead of .data/optimize-result.json
 import { ASSETS, getAsset } from "@/lib/data/assets";
 import { downloadFullHistory } from "@/lib/data/market";
 import { STRATEGIES, getStrategy } from "@/lib/strategies";
@@ -17,10 +24,19 @@ const FEE_PCT = 0.1;
 // that might affect every strategy, not just the active ones).
 const INCLUDE_ORPHANED = process.argv.includes("--all");
 
+function argValue(flag: string): string | undefined {
+  const arg = process.argv.find((a) => a.startsWith(`${flag}=`));
+  return arg?.slice(flag.length + 1);
+}
+
+const ASSET_FILTER = argValue("--assets")?.split(",").map((s) => s.trim());
+const OUT_PATH = argValue("--out");
+
 async function main() {
   const matrix: OptimizeMatrixEntry[] = [];
+  const assetIds = ASSET_FILTER ?? ASSETS.map((a) => a.id);
 
-  for (const assetId of ASSETS.map((a) => a.id)) {
+  for (const assetId of assetIds) {
     const asset = getAsset(assetId);
     if (!asset) continue;
 
@@ -69,7 +85,7 @@ async function main() {
       const result = optimizeStrategy(asset, strategy, candles, INITIAL_CAPITAL, FEE_PCT);
       if (result) {
         entry.results.push(result);
-        writeOptimizeCache(matrix, Date.now());
+        writeOptimizeCache(matrix, Date.now(), OUT_PATH);
         console.log(
           `${asset.symbol}: ${strategy.name} — test Sharpe ${result.test.sharpeRatio.toFixed(2)} ` +
             `(DSR ${result.deflatedSharpe.toFixed(2)}, PBO ${result.pbo === null ? "n/a" : result.pbo.toFixed(2)})`

@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Runs `npm run optimize` on the remote host "aida" instead of locally, so the local
-# Mac isn't tied up for the full run. Syncs the repo (code + cached candle history) to
-# aida, installs Node via nvm if it isn't already there (aida has no sudo access and no
-# system Node), runs the optimizer, then syncs the refreshed .data/ back to this machine.
+# Runs the optimizer on the remote host "aida" instead of locally, so the local Mac isn't
+# tied up for the full run. Every invocation re-syncs the current repo (code + cached
+# candle history) to aida first via rsync, so aida never runs against stale code, then
+# installs Node via nvm if it isn't already there (aida has no sudo access and no system
+# Node), runs one optimizer process PER ASSET IN PARALLEL (aida has 20 cores for a
+# 20-asset universe — one process per asset is a natural fit, each asset's own grid
+# search across strategies stays single-process/sequential), merges the per-asset shards
+# back into .data/optimize-result.json, then syncs the refreshed .data/ back here.
 #
 # Usage: scripts/remote/run-on-aida.sh
 # Requires: an `aida` entry in ~/.ssh/config (already set up), rsync on both ends.
@@ -42,14 +46,42 @@ node -v
 npm -v
 REMOTE_SETUP
 
-echo "==> Installing dependencies and running the optimizer on ${REMOTE_HOST}"
+echo "==> Installing dependencies and running the optimizer on ${REMOTE_HOST} (one process per asset, in parallel)"
 ssh "$REMOTE_HOST" bash -s <<REMOTE_RUN
 set -eo pipefail
 export NVM_DIR="\$HOME/.nvm"
 [ -s "\$NVM_DIR/nvm.sh" ] && source "\$NVM_DIR/nvm.sh"
 cd ${REMOTE_DIR}
 npm install
-npm run optimize
+
+rm -rf .data/shards
+mkdir -p .data/shards
+mkdir -p .data/logs
+
+pids=()
+for asset_id in \$(npx tsx scripts/list-asset-ids.ts); do
+  npx tsx scripts/optimize.ts --assets="\$asset_id" --out=".data/shards/\${asset_id}.json" \
+    > ".data/logs/\${asset_id}.log" 2>&1 &
+  pids+=(\$!)
+done
+
+echo "Dispatched \${#pids[@]} parallel optimizer processes (one per asset)."
+
+fail=0
+for pid in "\${pids[@]}"; do
+  wait "\$pid" || fail=1
+done
+
+if [ "\$fail" -ne 0 ]; then
+  echo "One or more asset shards failed — see .data/logs/*.log. Tail of each:"
+  for log in .data/logs/*.log; do
+    echo "--- \$log ---"
+    tail -n 15 "\$log"
+  done
+  exit 1
+fi
+
+npm run merge-optimize-results
 REMOTE_RUN
 
 echo "==> Syncing results back"

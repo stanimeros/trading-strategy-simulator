@@ -21,16 +21,23 @@ export interface OptimizeCache {
   savedAt: number;
 }
 
-export function readOptimizeCache(): OptimizeCache | null {
+export function readOptimizeCache(filePath: string = CACHE_FILE): OptimizeCache | null {
   try {
-    const raw = fs.readFileSync(CACHE_FILE, "utf-8");
+    const raw = fs.readFileSync(filePath, "utf-8");
     return JSON.parse(raw) as OptimizeCache;
   } catch {
     return null;
   }
 }
 
-export function writeOptimizeCache(matrix: OptimizeMatrixEntry[], savedAt: number): void {
-  fs.mkdirSync(CACHE_DIR, { recursive: true });
-  fs.writeFileSync(CACHE_FILE, JSON.stringify({ matrix, savedAt }));
+// filePath override lets scripts/optimize.ts write per-asset shards (one process per
+// asset, run in parallel — see scripts/remote/run-on-aida.sh) instead of every process
+// racing to write the same file.
+export function writeOptimizeCache(
+  matrix: OptimizeMatrixEntry[],
+  savedAt: number,
+  filePath: string = CACHE_FILE
+): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ matrix, savedAt }));
 }
