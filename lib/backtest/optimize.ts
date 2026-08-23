@@ -106,7 +106,16 @@ function chunkReturns(
 // a floor here, the search can (and did: ADA/RSI Mean Reversion regressed to a 6-trade
 // fluke the moment stopLossPct widened the search space) prefer a lucky low-sample config
 // over a robust, higher-volume one with a lower but real Sharpe.
-const MIN_TRADES = 10;
+//
+// Raised from 10 to 30 (matching the UI's own "thin" display threshold, app/optimize/
+// page.tsx) after adding the PBO/CSCV overfitting check (lib/backtest/pbo.ts,
+// literature/README.md): every near-miss DSR>=0.95 candidate the search had picked under
+// the old floor (XAU/SHIB/UNI/FET/SOL momentum-breakout and intraday-momentum) turned out
+// to have under 30 test trades, and every genuinely >=30-trade cell in that same run had
+// DSR collapse to near-zero — i.e. the old floor was letting the search select exactly
+// the kind of thin, lucky-looking winner this constant exists to prevent, it just wasn't
+// strict enough to catch it at this project's trade frequencies.
+const MIN_TRADES = 30;
 
 // A config that never trades scores Sharpe=0, which can beat a config with a losing
 // Sharpe — that would make the optimizer "prefer" doing nothing. This score disqualifies

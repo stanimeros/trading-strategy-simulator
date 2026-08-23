@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Info } from "lucide-react";
 import PageLoading from "@/app/components/PageLoading";
 import type { OptimizeResult } from "@/lib/backtest/optimize";
 import type { Stats } from "@/lib/backtest/stats";
@@ -23,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface StrategyOption {
   id: string;
@@ -37,6 +39,18 @@ interface FlatRow extends OptimizeResult {
   assetId: string;
   assetSymbol: string;
   assetName: string;
+}
+
+function HeaderHint({ label, hint }: { label: string; hint: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger className="inline-flex items-center gap-1 whitespace-nowrap">
+        {label}
+        <Info className="size-3 text-muted-foreground" aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 function formatParams(params: Record<string, number>): string {
@@ -199,7 +213,41 @@ export default function OptimizePage() {
     });
   }
 
-  const sortedRows = [...rows].sort((a, b) => b.test.sharpeRatio - a.test.sharpeRatio);
+  // Sorting (or ranking) by raw Sharpe alone lets a thin, non-significant fluke (e.g. 4
+  // trades, DSR 0.00) outrank a row with genuine evidence behind it. This single 0-100
+  // score is a UI convenience for scanning the table at a glance — it is NOT GOAL.md's
+  // formal definition of "works" (that stays DSR >= 0.95 AND PBO <= 0.5, checked exactly
+  // by the `best` gate below); this score exists so 60 rows sort/read sensibly, not to
+  // replace that binary check.
+  //
+  // Structured as gate-score × magnitude-score, not a flat average of five numbers,
+  // specifically so a big Sharpe can't buy back a failing DSR/PBO/sample-size the way a
+  // simple weighted sum would — same "gate first, magnitude second" reasoning as the
+  // `best` gate. Each gate component reaches full credit (1.0) exactly at the same bar
+  // used elsewhere in this codebase (30 trades = not "thin", DSR 0.95 = the significance
+  // bar, PBO 0.5 = the overfit-more-likely-than-not bar); the gate score is the WEAKEST of
+  // the three, not their average, so one failing gate caps the whole score. Magnitude
+  // (Sharpe, return) only scales the remaining points once the gates are actually cleared.
+  // The 2.0 Sharpe and 50% return bars for full magnitude credit are this UI's own
+  // convention (2.0 matches the "great" Sharpe copy used elsewhere on this page; 50% has
+  // no literature backing, it's just a round, generous bar), not a literature-derived
+  // significance threshold like the other three.
+  function trustScore(r: FlatRow): number {
+    const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+    const tradesComp = clamp01(r.test.numTrades / 30);
+    const dsrComp = clamp01(r.deflatedSharpe / 0.95);
+    const pboComp = r.pbo == null ? 0 : clamp01(1 - r.pbo / 0.5);
+    const sharpeComp = clamp01(r.test.sharpeRatio / 2);
+    const returnComp = clamp01(r.test.totalReturnPct / 50);
+
+    const gateScore = Math.min(tradesComp, dsrComp, pboComp);
+    const magnitudeScore = (sharpeComp + returnComp) / 2;
+    return Math.round(100 * gateScore * magnitudeScore);
+  }
+  const sortedRows = [...rows].sort((a, b) => {
+    const scoreDiff = trustScore(b) - trustScore(a);
+    return scoreDiff !== 0 ? scoreDiff : b.test.sharpeRatio - a.test.sharpeRatio;
+  });
   // A high Sharpe on a handful of trades is mostly luck, not a real "best" — exclude
   // low-sample and unstable rows (see badges below), and rows that don't clear BOTH
   // overfitting checks (GOAL.md's definition of "works"): the deflated-Sharpe
@@ -253,13 +301,14 @@ export default function OptimizePage() {
                   <CardTitle className="text-sm flex items-center gap-1.5">
                     {s.name}
                     {s.status === "orphaned" && (
-                      <Badge
-                        variant="outline"
-                        className="border-muted-foreground/40 text-muted-foreground"
-                        title={s.orphanedReason}
-                      >
-                        orphaned
-                      </Badge>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <Badge variant="outline" className="border-muted-foreground/40 text-muted-foreground">
+                            orphaned
+                          </Badge>
+                        </TooltipTrigger>
+                        <TooltipContent>{s.orphanedReason}</TooltipContent>
+                      </Tooltip>
                     )}
                   </CardTitle>
                 </CardHeader>
@@ -274,27 +323,15 @@ export default function OptimizePage() {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">What&apos;s a Sharpe ratio?</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              Return adjusted for how bumpy the ride was — a strategy that makes 5% smoothly beats
-              one that makes 5% with wild swings. Higher is better: above 1 is good, above 2 is
-              great, negative means it lost money once you account for the risk taken. It&apos;s
-              most useful when comparing two strategies with similar returns.
-            </p>
-          </CardContent>
-        </Card>
-
         {rows.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">{sortedRows.length} coin/strategy results</CardTitle>
               <CardDescription>
-                Sorted by test-period Sharpe ratio. Click a row to see the full breakdown and best
-                parameters.
+                Sorted by score — a 0-100 rough summary of trades/DSR/PBO/Sharpe/return, not a
+                formal statistic (see the Score column hint). 100 would mean a fully-confirmed,
+                strong result; nothing here clears that yet. Click a row to see the full
+                breakdown and best parameters.
                 {savedAt && (
                   <span className="block pt-1 text-muted-foreground">
                     Results from {formatRelativeTime(savedAt)} — saved on the server, same for
@@ -307,12 +344,53 @@ export default function OptimizePage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>
+                      <HeaderHint
+                        label="Score"
+                        hint="0-100 rough summary, not a formal statistic: the weakest of trades/DSR/PBO (as a fraction of their own pass bar) caps the score, then Sharpe/return scale what's left. 100 = 30+ trades, DSR >= 0.95, PBO = 0, Sharpe >= 2, return >= 50% all at once. GOAL.md's actual definition of 'works' is DSR >= 0.95 AND PBO <= 0.5 — this score is for scanning the table, not a replacement for that check."
+                      />
+                    </TableHead>
                     <TableHead>Coin</TableHead>
                     <TableHead>Strategy</TableHead>
-                    <TableHead>Full return</TableHead>
-                    <TableHead>Sharpe</TableHead>
-                    <TableHead>Avg week</TableHead>
-                    <TableHead>Avg month</TableHead>
+                    <TableHead>
+                      <HeaderHint
+                        label="Trades"
+                        hint="Number of completed trades on the held-out test split. Below 30, Sharpe/DSR/PBO are all measuring luck more than edge."
+                      />
+                    </TableHead>
+                    <TableHead>
+                      <HeaderHint
+                        label="PBO"
+                        hint="Probability of Backtest Overfitting (CSCV) — how often the validation winner would've ranked below-median under a different, equally-valid slicing of the same data. > 0.5 = more likely overfit than not. Empty when there wasn't enough validation data/finalists to run the check."
+                      />
+                    </TableHead>
+                    <TableHead>
+                      <HeaderHint
+                        label="DSR"
+                        hint="Deflated Sharpe Ratio — probability this Sharpe reflects real skill rather than the luckiest of the search's own trials, correcting for how many configs were searched. >= 0.95 = distinguishable from noise."
+                      />
+                    </TableHead>
+                    <TableHead>
+                      <HeaderHint
+                        label="Sharpe"
+                        hint="Return adjusted for how bumpy the ride was. Above 1 is good, above 2 is great, negative means it lost money once risk is accounted for."
+                      />
+                    </TableHead>
+                    <TableHead>
+                      <HeaderHint label="Full return" hint="Total return over the full held-out test period." />
+                    </TableHead>
+                    <TableHead>
+                      <HeaderHint
+                        label="Avg week"
+                        hint="Mean return across independent weekly slices of the test period, and how often it was positive."
+                      />
+                    </TableHead>
+                    <TableHead>
+                      <HeaderHint
+                        label="Avg month"
+                        hint="Mean return across independent monthly slices of the test period, and how often it was positive."
+                      />
+                    </TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -331,6 +409,7 @@ export default function OptimizePage() {
                     // as "more likely overfit than not."
                     const highOverfitRisk = r.pbo != null && r.pbo > 0.5;
                     const strategyMeta = strategies.find((s) => s.id === r.strategyId);
+                    const score = trustScore(r);
                     return (
                       <Fragment key={key}>
                         <TableRow
@@ -339,19 +418,35 @@ export default function OptimizePage() {
                           className={`cursor-pointer ${r === best ? "bg-muted" : ""}`}
                         >
                           <TableCell className="whitespace-nowrap font-medium">
+                            <Tooltip>
+                              <TooltipTrigger
+                                className={score >= 70 ? "text-green-500" : score >= 40 ? "text-yellow-500" : "text-muted-foreground"}
+                              >
+                                {score}
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                0-100 rough summary (not a formal statistic): the weakest of
+                                trades/DSR/PBO caps the score, then Sharpe/return scale what&apos;s
+                                left. 100 = 30+ trades, DSR &gt;= 0.95, PBO = 0, Sharpe &gt;= 2,
+                                return &gt;= 50% all at once.
+                              </TooltipContent>
+                            </Tooltip>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-medium">
                             {r.assetSymbol}
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5 whitespace-nowrap">
                               {r.strategyName}
                               {strategyMeta?.status === "orphaned" && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-muted-foreground/40 text-muted-foreground"
-                                  title={strategyMeta.orphanedReason}
-                                >
-                                  orphaned
-                                </Badge>
+                                <Tooltip>
+                                  <TooltipTrigger>
+                                    <Badge variant="outline" className="border-muted-foreground/40 text-muted-foreground">
+                                      orphaned
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>{strategyMeta.orphanedReason}</TooltipContent>
+                                </Tooltip>
                               )}
                               {r === best && (
                                 <Badge
@@ -362,65 +457,100 @@ export default function OptimizePage() {
                                 </Badge>
                               )}
                               {overfit && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-yellow-500/40 text-yellow-500"
-                                  title="Great on train, loses on test"
-                                >
-                                  overfit
-                                </Badge>
-                              )}
-                              {lowSample && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-orange-500/40 text-orange-500"
-                                  title="Fewer than 30 test trades"
-                                >
-                                  thin ({r.test.numTrades})
-                                </Badge>
+                                <Tooltip>
+                                  <TooltipTrigger>
+                                    <Badge variant="outline" className="border-yellow-500/40 text-yellow-500">
+                                      overfit
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Great on train, loses on test</TooltipContent>
+                                </Tooltip>
                               )}
                               {r.stability.isSpike && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-red-500/40 text-red-500"
-                                  title="Isolated parameter spike, not a stable basin"
-                                >
-                                  unstable
-                                </Badge>
-                              )}
-                              {notSignificant && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-red-500/40 text-red-500"
-                                  title="Deflated Sharpe Ratio — accounts for how many configs were searched"
-                                >
-                                  DSR {r.deflatedSharpe.toFixed(2)}
-                                </Badge>
-                              )}
-                              {highOverfitRisk && (
-                                <Badge
-                                  variant="outline"
-                                  className="border-red-500/40 text-red-500"
-                                  title="Probability of Backtest Overfitting (CSCV) — how often the validation winner would've been the wrong pick under a different equally-valid slicing of the same data"
-                                >
-                                  PBO {r.pbo?.toFixed(2)}
-                                </Badge>
+                                <Tooltip>
+                                  <TooltipTrigger>
+                                    <Badge variant="outline" className="border-red-500/40 text-red-500">
+                                      unstable
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Isolated parameter spike, not a stable basin</TooltipContent>
+                                </Tooltip>
                               )}
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Signed value={r.test.totalReturnPct} />
+                            <Tooltip>
+                              <TooltipTrigger className={lowSample ? "text-orange-500" : undefined}>
+                                {r.test.numTrades}
+                              </TooltipTrigger>
+                              <TooltipContent>Fewer than 30 test trades is thin</TooltipContent>
+                            </Tooltip>
                           </TableCell>
                           <TableCell>
-                            <span className={r.test.sharpeRatio >= 0 ? "text-green-500" : "text-red-500"}>
-                              {r.test.sharpeRatio.toFixed(2)}
-                            </span>
+                            <Tooltip>
+                              <TooltipTrigger
+                                className={highOverfitRisk ? "text-red-500" : r.pbo == null ? "text-muted-foreground" : "text-green-500"}
+                              >
+                                {r.pbo == null ? "—" : r.pbo.toFixed(2)}
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Probability of Backtest Overfitting (CSCV) — how often the validation winner
+                                would&apos;ve been the wrong pick under a different equally-valid slicing of the
+                                same data. &gt; 0.5 = more likely overfit than not.
+                              </TooltipContent>
+                            </Tooltip>
                           </TableCell>
                           <TableCell>
-                            <CompactStat stats={r.weeklyStats} digits={2} />
+                            <Tooltip>
+                              <TooltipTrigger className={notSignificant ? "text-red-500" : "text-green-500"}>
+                                {r.deflatedSharpe.toFixed(2)}
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Deflated Sharpe Ratio — accounts for how many configs were searched. &gt;= 0.95 =
+                                distinguishable from noise.
+                              </TooltipContent>
+                            </Tooltip>
                           </TableCell>
                           <TableCell>
-                            <CompactStat stats={r.monthlyStats} digits={2} />
+                            <Tooltip>
+                              <TooltipTrigger className={r.test.sharpeRatio >= 0 ? "text-green-500" : "text-red-500"}>
+                                {r.test.sharpeRatio.toFixed(2)}
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Return adjusted for how bumpy the ride was. Above 1 is good, above 2
+                                is great, negative means it lost money once risk is accounted for.
+                              </TooltipContent>
+                            </Tooltip>
+                          </TableCell>
+                          <TableCell>
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <Signed value={r.test.totalReturnPct} />
+                              </TooltipTrigger>
+                              <TooltipContent>Total return over the full held-out test period.</TooltipContent>
+                            </Tooltip>
+                          </TableCell>
+                          <TableCell>
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <CompactStat stats={r.weeklyStats} digits={2} />
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Mean return across independent weekly slices of the test period, and
+                                how often it was positive.
+                              </TooltipContent>
+                            </Tooltip>
+                          </TableCell>
+                          <TableCell>
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <CompactStat stats={r.monthlyStats} digits={2} />
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Mean return across independent monthly slices of the test period, and
+                                how often it was positive.
+                              </TooltipContent>
+                            </Tooltip>
                           </TableCell>
                           <TableCell>
                             <Link
@@ -434,7 +564,7 @@ export default function OptimizePage() {
                         </TableRow>
                         {isExpanded && (
                           <TableRow className="bg-muted/30">
-                            <TableCell colSpan={7}>
+                            <TableCell colSpan={11}>
                               <div className="py-2">
                                 <Table>
                                   <TableHeader>
