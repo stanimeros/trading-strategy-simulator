@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 
 interface AssetOption {
   id: string;
@@ -48,10 +47,7 @@ export default function DataPage() {
     <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-[1200px] mx-auto space-y-6">
         <header className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold">Βήμα 1 — Δεδομένα</h1>
-            <Badge variant="secondary">1 από 4</Badge>
-          </div>
+          <h1 className="text-2xl font-semibold">Δεδομένα</h1>
           <p className="text-sm text-muted-foreground">
             Εδώ βλέπεις αν έχουμε ήδη κατεβάσει τις τιμές κάθε νομίσματος.
           </p>

@@ -27,7 +27,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
 
 const FEE_PRESETS = [
   { id: "binance", label: "Binance — 0.1% προμήθεια", value: 0.1 },
@@ -303,22 +302,11 @@ function SimulatorInner() {
       <div className="max-w-[1600px] mx-auto space-y-6">
         <header className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-semibold">Δοκιμή</h1>
-              <Badge variant="secondary">3 από 4</Badge>
-            </div>
+            <h1 className="text-2xl font-semibold">Δοκιμή</h1>
             <p className="text-sm text-muted-foreground max-w-3xl">
               Δοκίμασε μια στρατηγική και δες πώς θα τα είχε πάει, με γράφημα και
               πλήρες ιστορικό συναλλαγών.
             </p>
-            <div className="flex gap-3">
-              <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
-                ← Πίσω στις στρατηγικές
-              </Link>
-              <Link href="/portfolio" className="text-xs text-primary underline underline-offset-2">
-                Χαρτοφυλάκιο →
-              </Link>
-            </div>
           </div>
 
           <div className="flex flex-col items-end gap-1">
@@ -347,7 +335,7 @@ function SimulatorInner() {
             )}
             {preloadStatus === "missing" && (
               <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
-                Δεν υπάρχουν δεδομένα — πήγαινε στο Βήμα 1
+                Δεν υπάρχουν δεδομένα — πήγαινε στα Δεδομένα
               </Link>
             )}
           </div>
@@ -449,7 +437,7 @@ function SimulatorInner() {
                 </Label>
                 {preloadStatus === "missing" && (
                   <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
-                    Δεν έχουν κατέβει δεδομένα για αυτό το νόμισμα — πήγαινε στο Βήμα 1
+                    Δεν έχουν κατέβει δεδομένα για αυτό το νόμισμα — πήγαινε στα Δεδομένα
                   </Link>
                 )}
               </div>

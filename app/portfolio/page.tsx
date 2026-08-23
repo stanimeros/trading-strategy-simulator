@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -180,21 +178,13 @@ export default function PortfolioPage() {
     <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-[1200px] mx-auto space-y-6">
         <header className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold">Βήμα 4 — Χαρτοφυλάκιο</h1>
-            <Badge variant="secondary">4 από 4</Badge>
-          </div>
+          <h1 className="text-2xl font-semibold">Χαρτοφυλάκιο</h1>
           <p className="text-sm text-muted-foreground">
-            Συνδυάζει μόνο τα ζευγάρια νομίσματος/στρατηγικής που περνάνε και τα δύο τεστ
-            σημαντικότητας (DSR ≥ 0.95 και PBO ≤ 0.5) σε ένα χαρτοφυλάκιο ίσου βάρους —
-            όχι όλες τις στρατηγικές μαζί. Μεγαλώνει αυτόματα όσο βρίσκονται νέα ζευγάρια
-            στο Βήμα 2, δεν χρειάζεται χειροκίνητη ενημέρωση εδώ.
+            Συνδυάζει μόνο τα ζευγάρια νομίσματος/στρατηγικής που περνάνε το confirmed τεστ
+            σημαντικότητας (DSR ≥ 0.95 και PBO ≤ 0.5) σε ένα χαρτοφυλάκιο ίσου βάρους — όχι
+            όλες τις στρατηγικές μαζί. Μεγαλώνει αυτόματα όσο βρίσκονται νέα ζευγάρια στις
+            Στρατηγικές, δεν χρειάζεται χειροκίνητη ενημέρωση εδώ.
           </p>
-          <div className="flex gap-3 pt-1">
-            <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
-              ← Πίσω στις στρατηγικές
-            </Link>
-          </div>
         </header>
 
         {loading && <p className="text-sm text-muted-foreground">Φόρτωση…</p>}
@@ -202,7 +192,7 @@ export default function PortfolioPage() {
         {!loading && !cached && (
           <Card>
             <CardContent className="text-sm text-muted-foreground py-8 text-center">
-              Δεν υπάρχουν ακόμα αποτελέσματα — τρέξε πρώτα το Βήμα 2.
+              Δεν υπάρχουν ακόμα αποτελέσματα — τρέξε πρώτα τις Στρατηγικές.
             </CardContent>
           </Card>
         )}
@@ -248,7 +238,7 @@ export default function PortfolioPage() {
               <CardHeader>
                 <CardTitle className="text-sm">Ζευγάρια στο χαρτοφυλάκιο</CardTitle>
                 <CardDescription>
-                  Μόνο όσα περνάνε DSR ≥ 0.95 ΚΑΙ PBO ≤ 0.5 (Βήμα 2).
+                  Μόνο όσα περνάνε DSR ≥ 0.95 ΚΑΙ PBO ≤ 0.5.
                 </CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
