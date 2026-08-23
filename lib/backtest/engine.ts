@@ -1,4 +1,5 @@
 import { AssetDefinition, BacktestResult, Candle, Signal, Trade, Transaction } from "@/lib/types";
+import { HOUR_MS } from "@/lib/time";
 
 // Hourly bars, the only granularity this app uses — 365 * 24 bars per year. Exported so
 // deflatedSharpe.ts can convert an already-annualized sharpeRatio back to per-period terms
@@ -25,6 +26,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
   let units = 0; // amount of the asset held
   let entryPrice = 0;
   let entryDate = "";
+  let entryTimestamp = 0;
   let entryFee = 0;
 
   const trades: Trade[] = [];
@@ -42,6 +44,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
       units = (cash - entryFee) / fillPrice;
       entryPrice = fillPrice;
       entryDate = candle.date;
+      entryTimestamp = candle.timestamp;
       cash = 0;
       transactions.push({ date: candle.date, action: "buy", price: fillPrice });
     } else if (signal?.action === "sell" && units > 0) {
@@ -57,6 +60,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
         fee: entryFee + exitFee,
         pnl: proceeds - costBasis,
         pnlPct: ((proceeds - costBasis) / costBasis) * 100,
+        holdHours: (candle.timestamp - entryTimestamp) / HOUR_MS,
       });
       cash = proceeds;
       units = 0;
@@ -82,6 +86,7 @@ export function runBacktest(opts: BacktestOptions): BacktestResult {
       fee: entryFee + exitFee,
       pnl: proceeds - costBasis,
       pnlPct: ((proceeds - costBasis) / costBasis) * 100,
+      holdHours: (last.timestamp - entryTimestamp) / HOUR_MS,
     });
     cash = proceeds;
     units = 0;

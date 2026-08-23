@@ -13,3 +13,13 @@ export function formatPrice(price: number): string {
 export function formatDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
+
+// Trade holding periods here range from a few hours (intraday strategies) to multiple
+// weeks (weekly-momentum) — a single unit would either be unreadable at one end or the
+// other, so switch units by magnitude: hours under a day, days under a week, weeks above.
+export function formatHoldDuration(hours: number): string {
+  if (hours < 24) return `${Math.round(hours)}h`;
+  const days = hours / 24;
+  if (days < 7) return `${days.toFixed(1)}d`;
+  return `${(days / 7).toFixed(1)}w`;
+}

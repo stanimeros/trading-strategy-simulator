@@ -64,6 +64,7 @@ export interface Trade {
   fee: number; // total $ fees paid across entry + exit
   pnl: number;
   pnlPct: number;
+  holdHours: number; // exitTimestamp - entryTimestamp, in hours — from candle timestamps, not parsed date strings
 }
 
 export interface Transaction {

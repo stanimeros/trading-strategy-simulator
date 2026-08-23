@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Candle, Trade, Transaction } from "@/lib/types";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, formatHoldDuration } from "@/lib/format";
 
 interface BacktestSummaryProps {
   finalBalance: number;
@@ -84,6 +84,7 @@ export default function BacktestSummary({
                   <TableHead>Buy price</TableHead>
                   <TableHead>Sell date</TableHead>
                   <TableHead>Sell price</TableHead>
+                  <TableHead>Holding</TableHead>
                   <TableHead>Fee</TableHead>
                   <TableHead>P&amp;L</TableHead>
                   <TableHead>P&amp;L %</TableHead>
@@ -111,6 +112,9 @@ export default function BacktestSummary({
                       </div>
                     </TableCell>
                     <TableCell>${formatPrice(t.exitPrice)}</TableCell>
+                    <TableCell className={holdDurationColorClass(t.holdHours)}>
+                      {formatHoldDuration(t.holdHours)}
+                    </TableCell>
                     <TableCell className="text-muted-foreground">${t.fee.toFixed(2)}</TableCell>
                     <TableCell className={t.pnl >= 0 ? "text-green-500" : "text-red-500"}>
                       ${t.pnl.toFixed(2)}
@@ -127,6 +131,15 @@ export default function BacktestSummary({
       </Card>
     </div>
   );
+}
+
+// Under 3 days reads as a "fast" trade for this app's hourly-bar strategies, under a week
+// is still normal for the slower ones (weekly-momentum, momentum-breakout's widened
+// range), and anything past a week is the long tail worth calling out visually.
+function holdDurationColorClass(hours: number): string {
+  if (hours < 72) return "text-green-500";
+  if (hours < 168) return "text-orange-500";
+  return "text-red-500";
 }
 
 function StatCard({
