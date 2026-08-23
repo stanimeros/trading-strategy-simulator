@@ -38,9 +38,7 @@ export const obvTrendStrategy: StrategyDefinition = {
   id: "obv-trend",
   name: "OBV Volume-Flow Trend",
   family: "trend",
-  status: "orphaned",
-  orphanedReason:
-    "Mean Sharpe -1.75, μόνο 5% των νομισμάτων θετικά (literature/README.md round 2). Το πιο αδύναμο από τις οκτώ στρατηγικές — δεν βοήθησε ούτε το trailing-stop.",
+  status: "active",
   description:
     "Κοιτάει τον όγκο συναλλαγών αντί για την τιμή: αγοράζει όταν ο συσσωρευμένος όγκος αγορών γίνεται ανοδικός, πουλάει όταν γίνεται πτωτικός.",
   paramSchema: [

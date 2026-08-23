@@ -55,9 +55,7 @@ export const volatilitySqueezeBreakoutStrategy: StrategyDefinition = {
   id: "volatility-squeeze-breakout",
   name: "Volatility Squeeze Breakout",
   family: "trend",
-  status: "orphaned",
-  orphanedReason:
-    "Mean Sharpe -1.08, μόνο 10% των νομισμάτων θετικά (literature/README.md round 2). Λείπει ένα φίλτρο επιβεβαίωσης (RSI/ADX) που θα βοηθούσε, και το trailing-stop το χειροτέρεψε.",
+  status: "active",
   description:
     "Περιμένει μια περίοδο ασυνήθιστα χαμηλής διακύμανσης (squeeze), και αγοράζει μόνο αν η τιμή ξεσπάσει πάνω από τη μπάντα της — όχι σε οποιοδήποτε breakout.",
   paramSchema: [

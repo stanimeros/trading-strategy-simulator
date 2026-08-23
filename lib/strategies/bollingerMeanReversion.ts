@@ -42,9 +42,7 @@ export const bollingerMeanReversionStrategy: StrategyDefinition = {
   id: "bollinger-mean-reversion",
   name: "Bollinger Band Mean Reversion",
   family: "reversion",
-  status: "orphaned",
-  orphanedReason:
-    "Mean Sharpe -1.21, μόνο 10% των νομισμάτων θετικά (literature/README.md round 2). Χρειάζεται ένα regime filter που δεν έχουμε — τα crypto τείνουν να συνεχίζουν το trend τους πολύ ώρα, οπότε η απλή reversion στρατηγική χάνει.",
+  status: "active",
   description:
     "Αγοράζει όταν η τιμή κλείνει κάτω από την κάτω μπάντα (πολύ χαμηλά στατιστικά), πουλάει όταν επιστρέψει στον μέσο όρο.",
   paramSchema: [

@@ -40,9 +40,7 @@ export const rsiMeanReversionStrategy: StrategyDefinition = {
   id: "rsi-mean-reversion",
   name: "RSI Mean Reversion",
   family: "reversion",
-  status: "orphaned",
-  orphanedReason:
-    "Mean Sharpe -1.65, μόνο 10% των νομισμάτων θετικά (literature/README.md round 2). Η βιβλιογραφία δείχνει ότι το RSI δουλεύει καλύτερα ως momentum σήμα, όχι ως reversion.",
+  status: "active",
   description:
     "Αγοράζει όταν η τιμή φαίνεται πολύ χαμηλή και έτοιμη να ανακάμψει, πουλάει όταν φαίνεται πολύ ψηλά.",
   paramSchema: [

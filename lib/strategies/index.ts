@@ -7,6 +7,9 @@ import { bollingerMeanReversionStrategy } from "@/lib/strategies/bollingerMeanRe
 import { vwapReversionStrategy } from "@/lib/strategies/vwapReversion";
 import { obvTrendStrategy } from "@/lib/strategies/obvTrend";
 import { volatilitySqueezeBreakoutStrategy } from "@/lib/strategies/volatilitySqueezeBreakout";
+import { weeklyMomentumStrategy } from "@/lib/strategies/weeklyMomentum";
+import { macdTrendStrategy } from "@/lib/strategies/macdTrend";
+import { shortTermReversalStrategy } from "@/lib/strategies/shortTermReversal";
 
 export const STRATEGIES: StrategyDefinition[] = [
   intradayMomentumStrategy,
@@ -17,6 +20,9 @@ export const STRATEGIES: StrategyDefinition[] = [
   vwapReversionStrategy,
   obvTrendStrategy,
   volatilitySqueezeBreakoutStrategy,
+  weeklyMomentumStrategy,
+  macdTrendStrategy,
+  shortTermReversalStrategy,
 ];
 
 export function getStrategy(id: string): StrategyDefinition | undefined {

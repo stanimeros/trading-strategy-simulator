@@ -23,9 +23,7 @@ export const smaCrossoverStrategy: StrategyDefinition = {
   id: "sma-crossover",
   name: "SMA Crossover",
   family: "trend",
-  status: "orphaned",
-  orphanedReason:
-    "Η χειρότερη στρατηγική: mean Sharpe -2.28, μόνο 5% των νομισμάτων θετικά (literature/README.md round 2). Το trailing stop δεν βοήθησε, μάλλον το χειροτέρεψε.",
+  status: "active",
   description:
     "Αγοράζει όταν ο βραχυπρόθεσμος μέσος όρος τιμής ανεβαίνει πάνω από τον μακροπρόθεσμο (σημάδι ανοδικής τάσης), πουλάει όταν αντιστραφεί.",
   paramSchema: [

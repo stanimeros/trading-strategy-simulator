@@ -54,6 +54,59 @@ export function vwap(candles: Candle[], period: number, index: number): number |
   return vol === 0 ? null : pv / vol;
 }
 
+// Exponential moving average of a dense (no leading gaps) numeric series — O(n), unlike
+// sma/rsi/etc. above which recompute from scratch per index, because EMA is recursive
+// (each point depends on the previous EMA value, not just a fixed window of raw inputs).
+// Seeded with a plain SMA of the first `period` values, matching the standard convention.
+export function emaSeries(values: number[], period: number): (number | null)[] {
+  const k = 2 / (period + 1);
+  const result: (number | null)[] = new Array(values.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (i < period - 1) {
+      sum += values[i];
+      continue;
+    }
+    if (i === period - 1) {
+      sum += values[i];
+      result[i] = sum / period;
+      continue;
+    }
+    result[i] = values[i] * k + (result[i - 1] as number) * (1 - k);
+  }
+  return result;
+}
+
+// MACD line (fast EMA - slow EMA) and its signal line (EMA of the MACD line itself).
+// The signal line's EMA is computed over the dense run of MACD values starting once the
+// slow EMA warms up (emaSeries requires no leading gaps), then scattered back to the
+// original index positions.
+export function macd(
+  candles: Candle[],
+  fastPeriod: number,
+  slowPeriod: number,
+  signalPeriod: number
+): { macdLine: (number | null)[]; signalLine: (number | null)[] } {
+  const closes = candles.map((c) => c.close);
+  const fastEma = emaSeries(closes, fastPeriod);
+  const slowEma = emaSeries(closes, slowPeriod);
+  const macdLine: (number | null)[] = closes.map((_, i) =>
+    fastEma[i] !== null && slowEma[i] !== null ? (fastEma[i] as number) - (slowEma[i] as number) : null
+  );
+
+  const firstValidIndex = macdLine.findIndex((v) => v !== null);
+  const signalLine: (number | null)[] = new Array(candles.length).fill(null);
+  if (firstValidIndex !== -1) {
+    const dense = macdLine.slice(firstValidIndex) as number[];
+    const denseSignal = emaSeries(dense, signalPeriod);
+    denseSignal.forEach((v, i) => {
+      signalLine[firstValidIndex + i] = v;
+    });
+  }
+
+  return { macdLine, signalLine };
+}
+
 export function smaOf(values: number[], period: number, index: number): number | null {
   if (index + 1 < period) return null;
   let sum = 0;
