@@ -44,4 +44,8 @@ next-env.d.ts
 # `npm run download-data`/`npm run optimize`; not worth tracking (142MB+ and grows every
 # refresh). .data/optimize-result.json (the actual research output) stays tracked.
 /.data/candles/
+# per-asset shard/log output from scripts/remote/run-on-aida.sh's parallel dispatch —
+# ephemeral, cleaned up by scripts/merge-optimize-results.ts on the remote side already.
+/.data/shards/
+/.data/logs/
 
