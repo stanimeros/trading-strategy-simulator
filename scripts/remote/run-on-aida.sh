@@ -24,7 +24,9 @@ rsync -az --progress \
 
 echo "==> Ensuring Node.js is available on ${REMOTE_HOST}"
 ssh "$REMOTE_HOST" bash -s <<'REMOTE_SETUP'
-set -euo pipefail
+# No -u here: nvm.sh itself references unset variables internally (a known nvm quirk),
+# which aborts the script under `set -u` before Node ever gets installed.
+set -eo pipefail
 if ! command -v node >/dev/null 2>&1; then
   if [ ! -d "$HOME/.nvm" ]; then
     echo "Installing nvm..."
@@ -42,7 +44,7 @@ REMOTE_SETUP
 
 echo "==> Installing dependencies and running the optimizer on ${REMOTE_HOST}"
 ssh "$REMOTE_HOST" bash -s <<REMOTE_RUN
-set -euo pipefail
+set -eo pipefail
 export NVM_DIR="\$HOME/.nvm"
 [ -s "\$NVM_DIR/nvm.sh" ] && source "\$NVM_DIR/nvm.sh"
 cd ${REMOTE_DIR}
