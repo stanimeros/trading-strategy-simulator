@@ -8,9 +8,21 @@
 # search across strategies stays single-process/sequential), merges the per-asset shards
 # back into .data/optimize-result.json, then syncs the refreshed .data/ back here.
 #
-# Usage: scripts/remote/run-on-aida.sh
+# Usage: scripts/remote/run-on-aida.sh [--only-missing]
+#   --only-missing   skip any (asset, strategy) cell already in the local
+#                    .data/optimize-result.json — e.g. after adding 1-2 new strategies,
+#                    this computes just the new cells across all 20 assets in parallel
+#                    instead of re-running the full 20x13 matrix. The existing local
+#                    results are synced to aida (rsync already does this) and split into
+#                    per-asset shards there before dispatch, so each process has
+#                    something to compare against.
 # Requires: an `aida` entry in ~/.ssh/config (already set up), rsync on both ends.
 set -euo pipefail
+
+ONLY_MISSING=""
+if [[ "${1:-}" == "--only-missing" ]]; then
+  ONLY_MISSING="--only-missing"
+fi
 
 REMOTE_HOST="aida"
 REMOTE_DIR="~/trading-strategy-simulator"
@@ -46,7 +58,7 @@ node -v
 npm -v
 REMOTE_SETUP
 
-echo "==> Installing dependencies and running the optimizer on ${REMOTE_HOST} (one process per asset, in parallel)"
+echo "==> Installing dependencies and running the optimizer on ${REMOTE_HOST} (one process per asset, in parallel)${ONLY_MISSING:+ [only-missing]}"
 ssh "$REMOTE_HOST" bash -s <<REMOTE_RUN
 set -eo pipefail
 export NVM_DIR="\$HOME/.nvm"
@@ -57,10 +69,11 @@ npm install
 rm -rf .data/shards
 mkdir -p .data/shards
 mkdir -p .data/logs
+$([ -n "$ONLY_MISSING" ] && echo "npx tsx scripts/split-optimize-results.ts")
 
 pids=()
 for asset_id in \$(npx tsx scripts/list-asset-ids.ts); do
-  npx tsx scripts/optimize.ts --assets="\$asset_id" --out=".data/shards/\${asset_id}.json" \
+  npx tsx scripts/optimize.ts --assets="\$asset_id" --out=".data/shards/\${asset_id}.json" $ONLY_MISSING \
     > ".data/logs/\${asset_id}.log" 2>&1 &
   pids+=(\$!)
 done

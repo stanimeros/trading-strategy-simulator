@@ -76,6 +76,47 @@ requiring both a distributional check (DSR) and a resampling check (PBO) before 
 anything "confirmed" — is justified by what happens to people using popular tools without that
 discipline, not overcautious relative to the ecosystem norm.
 
+## 5. Second pass: github.com/topics/freqtrade-strategies (sorted by stars)
+
+Re-checked prior art directly against the topic page's full top-20 list (not just the
+already-known `freqtrade/freqtrade-strategies` repo) to see if anything mechanically distinct
+was missed. Most of the list is the same pattern already dismissed in section 2 — Docker/deploy
+wrappers (`Ph3nol/FT-Trading-Bot`, `freqstart/freqstart`, `joaorafaelm/freqtrade-heroku`) or
+personal collections of the same indicator-crossover strategies (`brookmiles/freqtrade-stuff`,
+`TheoBrigitte/freqtrade`, `Foxel05/freqtrade-stuff`, `mikedigriz/freqtrade-strategy-mikedigriz`).
+Three looked potentially distinct and were checked directly:
+
+- **`Rikj000/MoniGoMani` (1k stars) — genuinely distinct mechanism, worth recording as a gap.**
+  Instead of one indicator triggering a signal, it assigns a *weight* to each of 8 buy/8 sell
+  signals (MACD, MFI, Parabolic SAR, SMA golden/death cross, Stochastic, TEMA, VWAP), sums the
+  weights of whichever signals are currently active, and fires only once the cumulative weight
+  crosses a tunable threshold — a weighted-vote ensemble instead of a single-indicator or
+  boolean-AND rule. It also detects Up/Down/Sideways trend regimes first and keeps a
+  *separate* weight table per regime, then hyperopts the weights and threshold. This is
+  structurally different from both this project's existing single-signal strategies and from
+  `gaps.md`'s HMM-regime-switching idea (that gap *routes between whole strategies*; this
+  *reweights signal importance within one strategy, conditioned on regime*). Worth adding to
+  `gaps.md` as a candidate if the project revisits ensemble/voting mechanisms — but note it's a
+  practitioner framework, not backed by an independent backtest source here, so treat any
+  performance claims with the same skepticism applied to Supertrend/Ichimoku above.
+- **`HeyMrRobot/Freqtrade-Adaptive-Renko-Strategy` (12 stars) and `miwtoo/ft-action-zone`
+  (23 stars, CDC-ActionZone) — not verifiable, not recommended yet.** Both repos are thin
+  wrappers with no working documentation: the Renko repo's own README explicitly lists backtest
+  results and a sample config as "not yet provided" and warns it's "not for live running"; the
+  CDC-ActionZone repo has no technical description in-repo or on its linked TradingView source.
+  Renko charts (price-only bricks, ignoring time, meant to filter noise) and CDC-ActionZone
+  (a dual-EMA zone-coloring system) are real, independently-known TA concepts, but neither claim
+  here is independently sourced — would need a proper backtest writeup (like the Supertrend/
+  Ichimoku entries in `gaps.md`) before treating as a real candidate, not just a starred repo.
+- **`iterativv/NostalgiaForInfinity`** — large, actively maintained, widely used, but its
+  strategy logic lives outside the repo's landing page (in versioned `.py` files + external
+  docs site) and wasn't fetched here; its popularity is well-established already via
+  `keryc/crypto-bot` depending on it, but no new mechanism was confirmed.
+
+**Net effect: one addition to the backlog (MoniGoMani's weighted-signal-ensemble/per-regime
+weighting), nothing that changes `README.md`'s round-2 findings or the project's current
+priority ordering.**
+
 ## Sources
 - [freqtrade/freqtrade-strategies (GitHub)](https://github.com/freqtrade/freqtrade-strategies)
 - [freqtrade/technical — indicator library companion project (GitHub)](https://github.com/freqtrade/technical)
@@ -83,6 +124,10 @@ discipline, not overcautious relative to the ecosystem norm.
 - [Freqtrade Backtesting docs](https://www.freqtrade.io/en/stable/backtesting/)
 - [Discrepancy of backtest results with live trades — freqtrade/freqtrade issue #8248](https://github.com/freqtrade/freqtrade/issues/8248)
 - [nateemma/strategies (GitHub)](https://github.com/nateemma/strategies)
+- [github.com/topics/freqtrade-strategies (sorted by stars)](https://github.com/topics/freqtrade-strategies?o=desc&s=stars)
+- [Rikj000/MoniGoMani (GitHub)](https://github.com/Rikj000/MoniGoMani)
+- [HeyMrRobot/Freqtrade-Adaptive-Renko-Strategy (GitHub)](https://github.com/HeyMrRobot/Freqtrade-Adaptive-Renko-Strategy)
+- [miwtoo/ft-action-zone (GitHub)](https://github.com/miwtoo/ft-action-zone)
 - [Trading Bots & Quant Tools 2026 Deep Dive — Lean, Backtrader, Zipline, freqtrade, Hummingbot, NautilusTrader, vectorbt, Jesse](https://www.youngju.dev/blog/culture/2026-05-16-trading-bots-quant-tools-2026-lean-quantconnect-backtrader-zipline-freqtrade-hummingbot-nautilus-vectorbt-deep-dive.en)
 - [Overfitting in Backtests: Why Most Strategies Fail Live (Alpha Suite)](https://alpha-suite.org/blog/overfitting-backtesting)
 - [Walk-Forward Optimization: Why Most Backtests Fail (PickMyTrade)](https://blog.pickmytrade.trade/walk-forward-optimization-backtesting/)

@@ -9,7 +9,9 @@
     "lint": "eslint",
     "download-data": "tsx scripts/download-data.ts",
     "optimize": "tsx scripts/optimize.ts",
+    "optimize:new": "tsx scripts/optimize.ts --only-missing",
     "merge-optimize-results": "tsx scripts/merge-optimize-results.ts",
+    "split-optimize-results": "tsx scripts/split-optimize-results.ts",
     "portfolio": "tsx scripts/portfolio.ts",
     "smoke-test": "tsx scripts/smoke-test.ts",
     "metaLabel": "tsx scripts/metaLabel.ts"
