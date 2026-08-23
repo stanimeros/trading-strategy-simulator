@@ -13,11 +13,11 @@ import { DAY_MS } from "@/lib/time";
 import { formatDate } from "@/lib/format";
 
 const PRESETS = [
-  { id: "1w", label: "Last week", days: 7 },
-  { id: "2w", label: "Last 2 weeks", days: 14 },
-  { id: "1m", label: "Last month", days: 30 },
-  { id: "2m", label: "Last 2 months", days: 60 },
-  { id: "3m", label: "Last 3 months", days: 90 },
+  { id: "1w", label: "Τελευταία εβδομάδα", days: 7 },
+  { id: "2w", label: "Τελευταίες 2 εβδομάδες", days: 14 },
+  { id: "1m", label: "Τελευταίος μήνας", days: 30 },
+  { id: "2m", label: "Τελευταίοι 2 μήνες", days: 60 },
+  { id: "3m", label: "Τελευταίοι 3 μήνες", days: 90 },
 ];
 
 export default function PeriodSelector({
@@ -54,7 +54,7 @@ export default function PeriodSelector({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label className="text-xs text-muted-foreground">Period</Label>
+      <Label className="text-xs text-muted-foreground">Περίοδος</Label>
       <div className="flex flex-wrap items-center gap-2">
         {PRESETS.map((p) => (
           <Button
@@ -76,19 +76,19 @@ export default function PeriodSelector({
           onClick={() => onApply(testPeriod.startTime, testPeriod.endTime)}
           disabled={disabled}
         >
-          Full
+          Όλη η περίοδος
         </Button>
 
         <div className="flex items-center gap-1.5 pl-2 border-l">
           <Select value={String(randomWeeks)} onValueChange={(v) => v && onRandomWeeksChange(Number(v))}>
             <SelectTrigger className="w-28" size="sm">
-              <SelectValue>{(value: string) => `${value} week${value === "1" ? "" : "s"}`}</SelectValue>
+              <SelectValue>{(value: string) => `${value} εβδ.`}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="1">1 week</SelectItem>
-              <SelectItem value="2">2 weeks</SelectItem>
-              <SelectItem value="3">3 weeks</SelectItem>
-              <SelectItem value="4">4 weeks</SelectItem>
+              <SelectItem value="1">1 εβδομάδα</SelectItem>
+              <SelectItem value="2">2 εβδομάδες</SelectItem>
+              <SelectItem value="3">3 εβδομάδες</SelectItem>
+              <SelectItem value="4">4 εβδομάδες</SelectItem>
             </SelectContent>
           </Select>
           <Button
@@ -98,13 +98,13 @@ export default function PeriodSelector({
             onClick={() => onRandomize(randomWeeks)}
             disabled={disabled}
           >
-            Random
+            Τυχαία
           </Button>
         </div>
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {loading ? "Running…" : `${formatDate(activeStart)} → ${formatDate(activeEnd)}`}
+        {loading ? "Τρέχει…" : `${formatDate(activeStart)} → ${formatDate(activeEnd)}`}
       </p>
     </div>
   );

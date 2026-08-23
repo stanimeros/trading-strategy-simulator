@@ -49,18 +49,18 @@ export default function DataPage() {
       <div className="max-w-[1200px] mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold">Step 1 — Data</h1>
-            <Badge variant="secondary">1 of 3</Badge>
+            <h1 className="text-2xl font-semibold">Βήμα 1 — Δεδομένα</h1>
+            <Badge variant="secondary">1 από 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Read-only status of each coin&apos;s cached hourly price history.
+            Εδώ βλέπεις αν έχουμε ήδη κατεβάσει τις τιμές κάθε νομίσματος.
           </p>
         </header>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Coins</CardTitle>
-            <CardDescription>Cache status for every configured asset.</CardDescription>
+            <CardTitle className="text-sm">Νομίσματα</CardTitle>
+            <CardDescription>Κατάσταση δεδομένων για κάθε νόμισμα.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -71,14 +71,14 @@ export default function DataPage() {
                   </div>
                   {status[a.id] === "done" && (
                     <div className="text-xs text-green-500">
-                      ✓ {counts[a.id]?.toLocaleString()} candles cached
+                      ✓ {counts[a.id]?.toLocaleString()} τιμές έτοιμες
                     </div>
                   )}
                   {status[a.id] === "checking" && (
-                    <div className="text-xs text-muted-foreground">Checking cache…</div>
+                    <div className="text-xs text-muted-foreground">Έλεγχος…</div>
                   )}
                   {status[a.id] === "missing" && (
-                    <div className="text-xs text-destructive">Not downloaded yet</div>
+                    <div className="text-xs text-destructive">Δεν έχει κατέβει ακόμα</div>
                   )}
                 </div>
               ))}
@@ -93,7 +93,7 @@ export default function DataPage() {
               allDone ? "text-primary" : "text-muted-foreground"
             }`}
           >
-            Next: Optimize strategies →
+            Επόμενο: Βρες στρατηγικές →
           </Link>
         </div>
       </div>

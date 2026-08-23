@@ -40,24 +40,24 @@ export default function BacktestSummary({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <StatCard label="Final balance" value={`$${finalBalance.toFixed(2)}`} />
+        <StatCard label="Balance" value={`$${finalBalance.toFixed(2)}`} />
         <StatCard
-          label="Total return"
+          label="Return"
           value={`${totalReturnPct.toFixed(2)}%`}
           positive={totalReturnPct >= 0}
         />
         <StatCard label="Max drawdown" value={`${maxDrawdownPct.toFixed(2)}%`} positive={false} />
-        <StatCard label="Sharpe ratio" value={sharpeRatio.toFixed(2)} />
+        <StatCard label="Sharpe" value={sharpeRatio.toFixed(2)} />
         <StatCard label="Win rate" value={`${winRate.toFixed(1)}%`} />
-        <StatCard label="# Trades" value={String(numTrades)} />
+        <StatCard label="Trades" value={String(numTrades)} />
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Price chart</CardTitle>
+          <CardTitle className="text-sm">Γράφημα τιμής</CardTitle>
           <CardDescription>
-            The asset&apos;s price across the whole period. Green markers = bought, red markers =
-            sold. Hover a marker for the exact date.
+            Η τιμή του νομίσματος σε όλη την περίοδο. Πράσινο = αγορά, κόκκινο =
+            πώληση. Πέρασε το ποντίκι πάνω από μια κουκκίδα για την ακριβή ημερομηνία.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -68,21 +68,21 @@ export default function BacktestSummary({
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Trade log</CardTitle>
-          <CardDescription>Every buy/sell pair the strategy made, in order.</CardDescription>
+          <CardDescription>Κάθε buy/sell που έκανε η στρατηγική, με τη σειρά.</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {trades.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No trades were triggered in this period.
+              Δεν έγιναν trades σε αυτή την περίοδο.
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>#</TableHead>
-                  <TableHead>Bought on</TableHead>
+                  <TableHead>Buy date</TableHead>
                   <TableHead>Buy price</TableHead>
-                  <TableHead>Sold on</TableHead>
+                  <TableHead>Sell date</TableHead>
                   <TableHead>Sell price</TableHead>
                   <TableHead>Fee</TableHead>
                   <TableHead>P&amp;L</TableHead>

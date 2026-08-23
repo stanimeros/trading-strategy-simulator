@@ -61,10 +61,10 @@ function formatParams(params: Record<string, number>): string {
 
 function formatRelativeTime(ms: number): string {
   const diffMin = Math.round((Date.now() - ms) / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 1) return "μόλις τώρα";
+  if (diffMin < 60) return `πριν ${diffMin}λ`;
   const diffHr = Math.round(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return `πριν ${diffHr}ω`;
   return new Date(ms).toLocaleString();
 }
 
@@ -245,6 +245,9 @@ export default function OptimizePage() {
     return Math.round(100 * gateScore * magnitudeScore);
   }
   const sortedRows = [...rows].sort((a, b) => {
+    const aEmpty = a.test.numTrades === 0;
+    const bEmpty = b.test.numTrades === 0;
+    if (aEmpty !== bEmpty) return aEmpty ? 1 : -1;
     const scoreDiff = trustScore(b) - trustScore(a);
     return scoreDiff !== 0 ? scoreDiff : b.test.sharpeRatio - a.test.sharpeRatio;
   });
@@ -268,32 +271,31 @@ export default function OptimizePage() {
     );
   });
 
-  if (!gateChecked) return <PageLoading message="Checking downloaded data…" />;
-  if (strategies.length === 0) return <PageLoading message="Loading strategies…" />;
+  if (!gateChecked) return <PageLoading message="Έλεγχος δεδομένων…" />;
+  if (strategies.length === 0) return <PageLoading message="Φόρτωση στρατηγικών…" />;
 
   return (
     <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-[1400px] mx-auto space-y-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold">Step 2 — Optimize</h1>
-            <Badge variant="secondary">2 of 3</Badge>
+            <h1 className="text-2xl font-semibold">Βήμα 2 — Στρατηγικές</h1>
+            <Badge variant="secondary">2 από 3</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            For every coin and every strategy, this tries out many parameter settings on older
-            data, picks the best one using a separate validation period it wasn&apos;t chosen on,
-            then reports how that pick performs on the most recent data — never touched during
-            the search.
+            Για κάθε νόμισμα και κάθε στρατηγική, δοκιμάζουμε πολλές ρυθμίσεις σε παλιά
+            δεδομένα, κρατάμε την καλύτερη σε ξεχωριστά δεδομένα ελέγχου, και μετά δείχνουμε
+            πώς θα πήγαινε σε πρόσφατα δεδομένα που δεν χρησιμοποιήθηκαν καθόλου στην αναζήτηση.
           </p>
           <div className="flex gap-3 pt-1">
             <Link href="/data" className="text-xs text-primary underline underline-offset-2">
-              ← Back to data
+              ← Πίσω στα δεδομένα
             </Link>
           </div>
         </header>
 
         <div>
-          <h2 className="text-sm font-medium mb-2">Strategies — what each one is doing</h2>
+          <h2 className="text-sm font-medium mb-2">Στρατηγικές — τι κάνει η καθεμία</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {strategies.map((s) => (
               <Card key={s.id} className={s.status === "orphaned" ? "opacity-60" : undefined}>
@@ -304,7 +306,7 @@ export default function OptimizePage() {
                       <Tooltip>
                         <TooltipTrigger>
                           <Badge variant="outline" className="border-muted-foreground/40 text-muted-foreground">
-                            orphaned
+                            ανενεργή
                           </Badge>
                         </TooltipTrigger>
                         <TooltipContent>{s.orphanedReason}</TooltipContent>
@@ -326,16 +328,16 @@ export default function OptimizePage() {
         {rows.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">{sortedRows.length} coin/strategy results</CardTitle>
+              <CardTitle className="text-sm">{sortedRows.length} αποτελέσματα νομίσματος/στρατηγικής</CardTitle>
               <CardDescription>
-                Sorted by score — a 0-100 rough summary of trades/DSR/PBO/Sharpe/return, not a
-                formal statistic (see the Score column hint). 100 would mean a fully-confirmed,
-                strong result; nothing here clears that yet. Click a row to see the full
-                breakdown and best parameters.
+                Ταξινομημένα κατά βαθμολογία — ένα πρόχειρο 0-100 που συνοψίζει πόσο αξιόπιστο
+                είναι το αποτέλεσμα. Το 100 θα σήμαινε πλήρως επιβεβαιωμένο, ισχυρό αποτέλεσμα —
+                κανένα δεν φτάνει ακόμα εκεί. Πάτα σε μια γραμμή για να δεις όλες τις λεπτομέρειες
+                και τις καλύτερες ρυθμίσεις.
                 {savedAt && (
                   <span className="block pt-1 text-muted-foreground">
-                    Results from {formatRelativeTime(savedAt)} — saved on the server, same for
-                    everyone until the next run.
+                    Αποτελέσματα από {formatRelativeTime(savedAt)} — αποθηκευμένα, ίδια για
+                    όλους μέχρι την επόμενη εκτέλεση.
                   </span>
                 )}
               </CardDescription>
@@ -347,48 +349,48 @@ export default function OptimizePage() {
                     <TableHead>
                       <HeaderHint
                         label="Score"
-                        hint="0-100 rough summary, not a formal statistic: the weakest of trades/DSR/PBO (as a fraction of their own pass bar) caps the score, then Sharpe/return scale what's left. 100 = 30+ trades, DSR >= 0.95, PBO = 0, Sharpe >= 2, return >= 50% all at once. GOAL.md's actual definition of 'works' is DSR >= 0.95 AND PBO <= 0.5 — this score is for scanning the table, not a replacement for that check."
+                        hint="Πρόχειρο σκορ 0-100 για πόσο αξιόπιστο φαίνεται το αποτέλεσμα — όχι επίσημο στατιστικό μέγεθος. Χρήσιμο για γρήγορη σύγκριση, όχι ως τελική απόφαση."
                       />
                     </TableHead>
-                    <TableHead>Coin</TableHead>
-                    <TableHead>Strategy</TableHead>
+                    <TableHead>Νόμισμα</TableHead>
+                    <TableHead>Στρατηγική</TableHead>
                     <TableHead>
                       <HeaderHint
                         label="Trades"
-                        hint="Number of completed trades on the held-out test split. Below 30, Sharpe/DSR/PBO are all measuring luck more than edge."
+                        hint="Πόσα trades έγιναν στα δεδομένα ελέγχου. Κάτω από 30, τα άλλα νούμερα δείχνουν κυρίως τύχη, όχι πραγματικό πλεονέκτημα."
                       />
                     </TableHead>
                     <TableHead>
                       <HeaderHint
                         label="PBO"
-                        hint="Probability of Backtest Overfitting (CSCV) — how often the validation winner would've ranked below-median under a different, equally-valid slicing of the same data. > 0.5 = more likely overfit than not. Empty when there wasn't enough validation data/finalists to run the check."
+                        hint="Πιθανότητα το αποτέλεσμα να είναι απλώς τύχη λόγω πολλών δοκιμών, όχι πραγματικό πλεονέκτημα. Πάνω από 0.5 σημαίνει ότι μάλλον δεν είναι αξιόπιστο. Κενό όταν δεν υπήρχαν αρκετά δεδομένα για τον έλεγχο."
                       />
                     </TableHead>
                     <TableHead>
                       <HeaderHint
                         label="DSR"
-                        hint="Deflated Sharpe Ratio — probability this Sharpe reflects real skill rather than the luckiest of the search's own trials, correcting for how many configs were searched. >= 0.95 = distinguishable from noise."
+                        hint="Πιθανότητα το αποτέλεσμα να είναι πραγματικό και όχι απλή τύχη ανάμεσα σε όλες τις δοκιμασμένες ρυθμίσεις. 0.95 και πάνω σημαίνει ότι ξεχωρίζει καθαρά από τον θόρυβο."
                       />
                     </TableHead>
                     <TableHead>
                       <HeaderHint
                         label="Sharpe"
-                        hint="Return adjusted for how bumpy the ride was. Above 1 is good, above 2 is great, negative means it lost money once risk is accounted for."
+                        hint="Απόδοση προσαρμοσμένη στο πόσο ανώμαλη ήταν η πορεία. Πάνω από 1 είναι καλό, πάνω από 2 είναι πολύ καλό, αρνητικό σημαίνει ζημιά όταν υπολογιστεί το ρίσκο."
                       />
                     </TableHead>
                     <TableHead>
-                      <HeaderHint label="Full return" hint="Total return over the full held-out test period." />
+                      <HeaderHint label="Return" hint="Συνολικό return σε όλη την περίοδο ελέγχου." />
                     </TableHead>
                     <TableHead>
                       <HeaderHint
-                        label="Avg week"
-                        hint="Mean return across independent weekly slices of the test period, and how often it was positive."
+                        label="Μέση εβδομάδα"
+                        hint="Μέσο return ανά εβδομάδα στην περίοδο ελέγχου, και πόσο συχνά ήταν θετικό."
                       />
                     </TableHead>
                     <TableHead>
                       <HeaderHint
-                        label="Avg month"
-                        hint="Mean return across independent monthly slices of the test period, and how often it was positive."
+                        label="Μέσος μήνας"
+                        hint="Μέσο return ανά μήνα στην περίοδο ελέγχου, και πόσο συχνά ήταν θετικό."
                       />
                     </TableHead>
                     <TableHead></TableHead>
@@ -398,7 +400,7 @@ export default function OptimizePage() {
                   {sortedRows.map((r) => {
                     const key = `${r.assetId}-${r.strategyId}`;
                     const isExpanded = expanded.has(key);
-                    const overfit = r.train.totalReturnPct > 20 && r.test.totalReturnPct < 0;
+                    const noTrades = r.test.numTrades === 0;
                     // Below ~30 trades, Sharpe is mostly measuring luck, not edge — a couple
                     // of trades going well/badly swings it wildly (e.g. PEPE's 2.3 Sharpe on
                     // just 5 test trades collapsed to noise the moment more coins were added).
@@ -425,10 +427,8 @@ export default function OptimizePage() {
                                 {score}
                               </TooltipTrigger>
                               <TooltipContent>
-                                0-100 rough summary (not a formal statistic): the weakest of
-                                trades/DSR/PBO caps the score, then Sharpe/return scale what&apos;s
-                                left. 100 = 30+ trades, DSR &gt;= 0.95, PBO = 0, Sharpe &gt;= 2,
-                                return &gt;= 50% all at once.
+                                Πρόχειρο σκορ 0-100 για πόσο αξιόπιστο φαίνεται το αποτέλεσμα.
+                                Δεν είναι επίσημο στατιστικό — χρήσιμο μόνο για γρήγορη σύγκριση.
                               </TooltipContent>
                             </Tooltip>
                           </TableCell>
@@ -442,7 +442,7 @@ export default function OptimizePage() {
                                 <Tooltip>
                                   <TooltipTrigger>
                                     <Badge variant="outline" className="border-muted-foreground/40 text-muted-foreground">
-                                      orphaned
+                                      ανενεργή
                                     </Badge>
                                   </TooltipTrigger>
                                   <TooltipContent>{strategyMeta.orphanedReason}</TooltipContent>
@@ -453,27 +453,17 @@ export default function OptimizePage() {
                                   variant="outline"
                                   className="border-green-500/40 text-green-500"
                                 >
-                                  best fit
+                                  καλύτερη επιλογή
                                 </Badge>
-                              )}
-                              {overfit && (
-                                <Tooltip>
-                                  <TooltipTrigger>
-                                    <Badge variant="outline" className="border-yellow-500/40 text-yellow-500">
-                                      overfit
-                                    </Badge>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Great on train, loses on test</TooltipContent>
-                                </Tooltip>
                               )}
                               {r.stability.isSpike && (
                                 <Tooltip>
                                   <TooltipTrigger>
                                     <Badge variant="outline" className="border-red-500/40 text-red-500">
-                                      unstable
+                                      ασταθής
                                     </Badge>
                                   </TooltipTrigger>
-                                  <TooltipContent>Isolated parameter spike, not a stable basin</TooltipContent>
+                                  <TooltipContent>Μεμονωμένη τυχαία αιχμή, όχι σταθερό αποτέλεσμα</TooltipContent>
                                 </Tooltip>
                               )}
                             </div>
@@ -483,7 +473,7 @@ export default function OptimizePage() {
                               <TooltipTrigger className={lowSample ? "text-orange-500" : undefined}>
                                 {r.test.numTrades}
                               </TooltipTrigger>
-                              <TooltipContent>Fewer than 30 test trades is thin</TooltipContent>
+                              <TooltipContent>Κάτω από 30 συναλλαγές είναι πολύ λίγες για να εμπιστευτείς το αποτέλεσμα</TooltipContent>
                             </Tooltip>
                           </TableCell>
                           <TableCell>
@@ -494,41 +484,52 @@ export default function OptimizePage() {
                                 {r.pbo == null ? "—" : r.pbo.toFixed(2)}
                               </TooltipTrigger>
                               <TooltipContent>
-                                Probability of Backtest Overfitting (CSCV) — how often the validation winner
-                                would&apos;ve been the wrong pick under a different equally-valid slicing of the
-                                same data. &gt; 0.5 = more likely overfit than not.
+                                Πιθανότητα το αποτέλεσμα να είναι απλώς τύχη λόγω πολλών δοκιμών, όχι
+                                πραγματικό πλεονέκτημα. Πάνω από 0.5 σημαίνει ότι μάλλον δεν είναι αξιόπιστο.
                               </TooltipContent>
                             </Tooltip>
                           </TableCell>
                           <TableCell>
-                            <Tooltip>
-                              <TooltipTrigger className={notSignificant ? "text-red-500" : "text-green-500"}>
-                                {r.deflatedSharpe.toFixed(2)}
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                Deflated Sharpe Ratio — accounts for how many configs were searched. &gt;= 0.95 =
-                                distinguishable from noise.
-                              </TooltipContent>
-                            </Tooltip>
+                            {noTrades ? (
+                              <span className="text-muted-foreground">–</span>
+                            ) : (
+                              <Tooltip>
+                                <TooltipTrigger className={notSignificant ? "text-red-500" : "text-green-500"}>
+                                  {r.deflatedSharpe.toFixed(2)}
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  Deflated Sharpe Ratio — accounts for how many configs were searched. &gt;= 0.95 =
+                                  distinguishable from noise.
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
                           </TableCell>
                           <TableCell>
-                            <Tooltip>
-                              <TooltipTrigger className={r.test.sharpeRatio >= 0 ? "text-green-500" : "text-red-500"}>
-                                {r.test.sharpeRatio.toFixed(2)}
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                Return adjusted for how bumpy the ride was. Above 1 is good, above 2
-                                is great, negative means it lost money once risk is accounted for.
-                              </TooltipContent>
-                            </Tooltip>
+                            {noTrades ? (
+                              <span className="text-muted-foreground">–</span>
+                            ) : (
+                              <Tooltip>
+                                <TooltipTrigger className={r.test.sharpeRatio >= 0 ? "text-green-500" : "text-red-500"}>
+                                  {r.test.sharpeRatio.toFixed(2)}
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  Return adjusted for how bumpy the ride was. Above 1 is good, above 2
+                                  is great, negative means it lost money once risk is accounted for.
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
                           </TableCell>
                           <TableCell>
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <Signed value={r.test.totalReturnPct} />
-                              </TooltipTrigger>
-                              <TooltipContent>Total return over the full held-out test period.</TooltipContent>
-                            </Tooltip>
+                            {noTrades ? (
+                              <span className="text-muted-foreground">–</span>
+                            ) : (
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <Signed value={r.test.totalReturnPct} />
+                                </TooltipTrigger>
+                                <TooltipContent>Total return over the full held-out test period.</TooltipContent>
+                              </Tooltip>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Tooltip>
@@ -558,7 +559,7 @@ export default function OptimizePage() {
                               onClick={(e) => e.stopPropagation()}
                               className="text-xs text-primary underline underline-offset-2 whitespace-nowrap"
                             >
-                              Apply →
+                              Χρήση →
                             </Link>
                           </TableCell>
                         </TableRow>
@@ -607,28 +608,28 @@ export default function OptimizePage() {
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-xs font-medium">Param stability:</span>{" "}
+                                  <span className="text-xs font-medium">Σταθερότητα:</span>{" "}
                                   <span className="text-xs text-muted-foreground">
-                                    neighbor validation Sharpe {r.stability.neighborMinSharpe.toFixed(2)} to{" "}
+                                    neighbor validation Sharpe {r.stability.neighborMinSharpe.toFixed(2)} έως{" "}
                                     {r.stability.neighborMaxSharpe.toFixed(2)}
                                     {r.stability.isSpike
-                                      ? " — isolated spike, not a stable basin"
-                                      : " — stable"}
+                                      ? " — μεμονωμένη αιχμή, όχι σταθερό"
+                                      : " — σταθερό"}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-xs font-medium">Deflated Sharpe:</span>{" "}
+                                  <span className="text-xs font-medium">DSR:</span>{" "}
                                   <span className="text-xs text-muted-foreground">
-                                    {r.deflatedSharpe.toFixed(2)} probability this Sharpe beats the
-                                    best of the search&apos;s own trials by chance
+                                    {r.deflatedSharpe.toFixed(2)} πιθανότητα το Sharpe να είναι πραγματικό
+                                    και όχι τυχαίο
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-xs font-medium">Backtest overfitting (PBO):</span>{" "}
+                                  <span className="text-xs font-medium">PBO:</span>{" "}
                                   <span className="text-xs text-muted-foreground">
                                     {r.pbo == null
-                                      ? "not enough validation data/finalists to run the check"
-                                      : `${r.pbo.toFixed(2)} probability the validation winner would've been the wrong pick under a different slicing of the same data`}
+                                      ? "δεν υπήρχαν αρκετά δεδομένα για τον έλεγχο"
+                                      : `${r.pbo.toFixed(2)} πιθανότητα να είναι λάθος επιλογή σε άλλη κατάτμηση των ίδιων δεδομένων`}
                                   </span>
                                 </div>
                               </div>

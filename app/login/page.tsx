@@ -26,13 +26,13 @@ function LoginInner() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "Incorrect password");
+        throw new Error(data.error ?? "Λάθος κωδικός");
       }
       const next = searchParams.get("next") || "/";
       router.replace(next);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : "Κάτι πήγε στραβά");
     } finally {
       setLoading(false);
     }
@@ -42,13 +42,13 @@ function LoginInner() {
     <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
-          <CardDescription>This site is password-protected.</CardDescription>
+          <CardTitle>Σύνδεση</CardTitle>
+          <CardDescription>Χρειάζεται κωδικός για να μπεις.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">Κωδικός</Label>
               <Input
                 id="password"
                 type="password"
@@ -59,7 +59,7 @@ function LoginInner() {
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button type="submit" className="w-full" disabled={loading || !password}>
-              {loading ? "Signing in…" : "Sign in"}
+              {loading ? "Σύνδεση…" : "Σύνδεση"}
             </Button>
           </form>
         </CardContent>

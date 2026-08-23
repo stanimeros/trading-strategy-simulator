@@ -30,8 +30,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 
 const FEE_PRESETS = [
-  { id: "binance", label: "Binance — 0.1% taker", value: 0.1 },
-  { id: "kucoin", label: "KuCoin — 0.1% taker", value: 0.1 },
+  { id: "binance", label: "Binance — 0.1% προμήθεια", value: 0.1 },
+  { id: "kucoin", label: "KuCoin — 0.1% προμήθεια", value: 0.1 },
 ];
 
 const SAVED_CONFIG_KEY = "simulator:savedConfig";
@@ -243,7 +243,7 @@ function SimulatorInner() {
 
   async function runBacktestRange(startTime: number, endTime: number) {
     if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime >= endTime) {
-      setError("Start must be before end.");
+      setError("Η αρχή πρέπει να είναι πριν το τέλος.");
       return;
     }
 
@@ -265,10 +265,10 @@ function SimulatorInner() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Backtest failed");
+      if (!res.ok) throw new Error(data.error ?? "Η δοκιμή απέτυχε");
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : "Κάτι πήγε στραβά");
     } finally {
       setLoading(false);
     }
@@ -290,9 +290,9 @@ function SimulatorInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRunPending, preloadStatus, assetId, strategyId]);
 
-  if (!gateChecked) return <PageLoading message="Checking optimization results…" />;
+  if (!gateChecked) return <PageLoading message="Έλεγχος αποτελεσμάτων…" />;
   if (assets.length === 0 || strategies.length === 0) {
-    return <PageLoading message="Loading assets and strategies…" />;
+    return <PageLoading message="Φόρτωση νομισμάτων και στρατηγικών…" />;
   }
 
   return (
@@ -301,22 +301,22 @@ function SimulatorInner() {
         <header className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-semibold">Simulator</h1>
-              <Badge variant="secondary">3 of 3</Badge>
+              <h1 className="text-2xl font-semibold">Δοκιμή</h1>
+              <Badge variant="secondary">3 από 3</Badge>
             </div>
             <p className="text-sm text-muted-foreground max-w-3xl">
-              Run a strategy on unseen data and see how it would have performed, with a
-              full equity curve and trade log.
+              Δοκίμασε μια στρατηγική και δες πώς θα τα είχε πάει, με γράφημα και
+              πλήρες ιστορικό συναλλαγών.
             </p>
             <Link href="/optimize" className="text-xs text-primary underline underline-offset-2">
-              ← Back to optimizer
+              ← Πίσω στις στρατηγικές
             </Link>
           </div>
 
           <div className="flex flex-col items-end gap-1">
             <Select value={assetId} onValueChange={(v) => v && setAssetId(v)}>
               <SelectTrigger className="w-44">
-                <SelectValue placeholder="Select asset">
+                <SelectValue placeholder="Επίλεξε νόμισμα">
                   {(value: string) => {
                     const a = assets.find((x) => x.id === value);
                     return a ? `${a.symbol} — ${a.name}` : value;
@@ -332,14 +332,14 @@ function SimulatorInner() {
               </SelectContent>
             </Select>
             {preloadStatus === "checking" && (
-              <span className="text-xs text-muted-foreground">Checking data…</span>
+              <span className="text-xs text-muted-foreground">Έλεγχος δεδομένων…</span>
             )}
             {preloadStatus === "done" && (
-              <span className="text-xs text-green-500">✓ Data ready</span>
+              <span className="text-xs text-green-500">✓ Δεδομένα έτοιμα</span>
             )}
             {preloadStatus === "missing" && (
               <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
-                No data yet — go to Data step
+                Δεν υπάρχουν δεδομένα — πήγαινε στο Βήμα 1
               </Link>
             )}
           </div>
@@ -348,26 +348,26 @@ function SimulatorInner() {
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-4">
             <div>
-              <CardTitle>Configuration</CardTitle>
+              <CardTitle>Ρυθμίσεις</CardTitle>
               <CardDescription>
-                Pick a strategy, tune the parameters, then pick a window below to run.
+                Διάλεξε στρατηγική, ρύθμισε τις παραμέτρους, μετά διάλεξε περίοδο για να τρέξεις τη δοκιμή.
               </CardDescription>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={saveConfig} className="shrink-0">
-              {justSaved ? "Saved" : "Save configuration"}
+              {justSaved ? "Αποθηκεύτηκε" : "Αποθήκευση ρυθμίσεων"}
             </Button>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label>Strategy</Label>
+                <Label>Στρατηγική</Label>
                 <Select value={strategyId} onValueChange={handleStrategyChange}>
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select strategy">
+                    <SelectValue placeholder="Επίλεξε στρατηγική">
                       {(value: string) => {
                         const s = strategies.find((s) => s.id === value);
                         if (!s) return value;
-                        return s.status === "orphaned" ? `${s.name} (orphaned)` : s.name;
+                        return s.status === "orphaned" ? `${s.name} (ανενεργή)` : s.name;
                       }}
                     </SelectValue>
                   </SelectTrigger>
@@ -376,7 +376,7 @@ function SimulatorInner() {
                       <SelectItem key={s.id} value={s.id} title={s.orphanedReason}>
                         {s.name}
                         {s.status === "orphaned" && (
-                          <span className="text-muted-foreground"> (orphaned)</span>
+                          <span className="text-muted-foreground"> (ανενεργή)</span>
                         )}
                       </SelectItem>
                     ))}
@@ -385,7 +385,7 @@ function SimulatorInner() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label>Initial capital ($)</Label>
+                <Label>Αρχικό κεφάλαιο ($)</Label>
                 <Input
                   type="number"
                   min={1}
@@ -395,7 +395,7 @@ function SimulatorInner() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label>Trading fee</Label>
+                <Label>Προμήθεια</Label>
                 <Select value={feePresetId} onValueChange={(v) => v && setFeePresetId(v)}>
                   <SelectTrigger className="w-full">
                     <SelectValue>
@@ -436,12 +436,12 @@ function SimulatorInner() {
             <div className="space-y-3 border-t border-border pt-4">
               <div className="flex items-baseline justify-between gap-4 flex-wrap">
                 <Label>
-                  Test window ({formatDate(testPeriod.startTime)} to{" "}
+                  Περίοδος δοκιμής ({formatDate(testPeriod.startTime)} έως{" "}
                   {formatDate(testPeriod.endTime)})
                 </Label>
                 {preloadStatus === "missing" && (
                   <Link href="/data" className="text-xs text-destructive underline underline-offset-2">
-                    This coin&apos;s data isn&apos;t downloaded — go to the Data step
+                    Δεν έχουν κατέβει δεδομένα για αυτό το νόμισμα — πήγαινε στο Βήμα 1
                   </Link>
                 )}
               </div>
@@ -471,7 +471,7 @@ function SimulatorInner() {
           <Card>
             <CardContent className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Running backtest…
+              Εκτέλεση δοκιμής…
             </CardContent>
           </Card>
         )}
@@ -480,7 +480,7 @@ function SimulatorInner() {
           <Card>
             <CardContent className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Loading configuration from optimizer…
+              Φόρτωση ρυθμίσεων…
             </CardContent>
           </Card>
         )}

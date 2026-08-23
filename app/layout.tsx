@@ -14,14 +14,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Trading Strategy Simulator",
-  description: "Paper-trade and backtest strategies across crypto and gold. No real money involved.",
+  title: "Προσομοιωτής Στρατηγικών",
+  description: "Δοκίμασε στρατηγικές συναλλαγών σε κρύπτο και χρυσό, χωρίς πραγματικά χρήματα.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="el"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">

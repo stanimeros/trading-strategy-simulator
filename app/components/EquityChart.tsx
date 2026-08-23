@@ -29,7 +29,7 @@ export default function EquityChart({
   }, []);
 
   if (candles.length < 2) {
-    return <div className="text-sm text-muted-foreground">Not enough data to chart.</div>;
+    return <div className="text-sm text-muted-foreground">Δεν υπάρχουν αρκετά δεδομένα για γράφημα.</div>;
   }
 
   const height = 240;
@@ -96,7 +96,7 @@ export default function EquityChart({
           {markers.map((m, i) => (
             <g key={i}>
               <title>
-                {m.action === "buy" ? "Bought" : "Sold"} on {m.date} at ${formatPrice(m.price)}
+                {m.action === "buy" ? "Buy" : "Sell"} στις {m.date} — ${formatPrice(m.price)}
               </title>
               <line
                 x1={m.x}
