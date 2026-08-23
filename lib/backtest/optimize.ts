@@ -189,7 +189,8 @@ interface SearchResult {
   train: ReturnType<typeof backtestOn>;
   validation: ReturnType<typeof backtestOn>;
   test: ReturnType<typeof backtestOn>;
-  trialSharpes: number[]; // per-period Sharpe of every grid/VNS candidate scored on train
+  trialSharpes: number[]; // quality-filtered validation Sharpes — spread estimate only, see deflatedSharpe.ts
+  numTrials: number; // full train-grid size — the actual search width DSR corrects for
   pbo: number | null; // CSCV overfitting probability across the validation finalists
 }
 
@@ -251,20 +252,30 @@ function searchBestParams(
 
   const testResult = backtestOn(asset, strategy, test, best.params, initialCapital, feePct);
 
-  // DSR's "trials" are the finalists actually compared on validation to pick a winner
-  // (topCandidates, ~4-6), not the full raw train grid (up to 150). The full grid sweeps a
-  // wide, deliberately heterogeneous param range where most points are known-bad by
-  // construction (e.g. a very short lookback paired with a very long max-hold) — treating
-  // those as "trials" in the Bailey & López de Prado sense inflates the spread enormously
-  // and makes the deflation benchmark swamp every real result (observed: every asset/
-  // strategy came back with DSR ≈ 0, including a strong, literature-supported Sharpe).
-  // Excludes low-trade candidates for the same reason trainScore/validationScore do: a
-  // config with a handful of trades can show a wild Sharpe that isn't a real trial.
+  // DSR's spread (sigma) is estimated from the finalists actually compared on validation
+  // (topCandidates, ~4-6), not the full raw train grid (up to 150) — the full grid sweeps
+  // a wide, deliberately heterogeneous param range where most points are known-bad by
+  // construction (e.g. a very short lookback paired with a very long max-hold), and
+  // treating their Sharpes as spread inputs inflates sigma enormously, swamping the
+  // deflation benchmark (observed: every asset/strategy came back with DSR ≈ 0, including
+  // a strong, literature-supported Sharpe). Excludes low-trade candidates for the same
+  // reason trainScore/validationScore do: a config with a handful of trades can show a
+  // wild Sharpe that isn't a real trial.
+  //
+  // The trial *count* DSR corrects for is a separate concern from this spread estimate —
+  // see numTrials below and deflatedSharpe.ts's DeflatedSharpeInput comment: shrinking the
+  // count down to this same filtered finalist set would understate how much of a search
+  // actually happened before these finalists were even chosen.
   const qualifyingValidationResults = validationResults.filter((v) => v.result.numTrades >= MIN_TRADES);
 
   const trialSharpes = qualifyingValidationResults.map(
     (v) => v.result.sharpeRatio / ANNUALIZATION_FACTOR
   );
+
+  // The actual search width: every distinct parameter config scored on train (the grid),
+  // regardless of how it later fared — this is what the multiple-testing correction is
+  // meant to punish, so it must not be filtered down to only the survivors.
+  const numTrials = trainScored.length;
 
   // Same finalist set DSR uses as its trial population, resampled instead of scored
   // directly — see lib/backtest/pbo.ts for why this is a differently-constructed check,
@@ -279,6 +290,7 @@ function searchBestParams(
     validation: bestValidation,
     test: testResult,
     trialSharpes,
+    numTrials,
     pbo,
   };
 }
@@ -324,6 +336,7 @@ export function optimizeStrategy(
     deflatedSharpe: deflatedSharpeRatio({
       periodReturns: primary.test.periodReturns,
       trialSharpes: primary.trialSharpes,
+      numTrials: primary.numTrials,
     }),
     pbo: primary.pbo,
   };

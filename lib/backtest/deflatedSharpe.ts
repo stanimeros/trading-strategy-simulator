@@ -111,23 +111,35 @@ function expectedMaxSharpeUnderTrials(sigma: number, numTrials: number): number 
 
 export interface DeflatedSharpeInput {
   periodReturns: number[]; // the chosen config's own return series (skew/kurtosis source)
-  // Per-period (NOT annualized) Sharpe of every candidate the search evaluated — divide an
-  // engine.ts sharpeRatio by ANNUALIZATION_FACTOR before passing it in here, since the PSR
-  // formula's skew/kurtosis terms are only valid at the same scale the moments were computed at.
+  // Per-period (NOT annualized) Sharpe of a *quality-filtered* subset of candidates the
+  // search evaluated — used only to estimate the cross-trial spread (sigma) that scales
+  // the expected-max-Sharpe benchmark. Divide an engine.ts sharpeRatio by
+  // ANNUALIZATION_FACTOR before passing it in here, since the PSR formula's skew/kurtosis
+  // terms are only valid at the same scale the moments were computed at. Deliberately
+  // excludes thin/low-trade candidates (see robustSigma) so one lucky near-zero-variance
+  // fluke doesn't blow up the estimated spread.
   trialSharpes: number[];
+  // Total number of independent parameter configs the search actually tried on train
+  // (i.e. the param grid size) — NOT filtered down to the finalists trialSharpes draws
+  // from. Bailey & López de Prado's correction exists specifically to punish having
+  // rummaged through many configs to find this one; if N only counted the handful of
+  // finalists that survived to the validation comparison, the correction would understate
+  // the true selection bias incurred during the train-stage search that produced those
+  // finalists in the first place, making DSR look more confident than it should.
+  numTrials: number;
 }
 
 // Returns a probability in [0, 1]: how confident we can be the chosen config's Sharpe
-// reflects real skill rather than the best of `trialSharpes.length` noisy trials.
-export function deflatedSharpeRatio({ periodReturns, trialSharpes }: DeflatedSharpeInput): number {
-  if (periodReturns.length < 2 || trialSharpes.length === 0) return 0;
+// reflects real skill rather than the best of `numTrials` noisy trials.
+export function deflatedSharpeRatio({ periodReturns, trialSharpes, numTrials }: DeflatedSharpeInput): number {
+  if (periodReturns.length < 2 || trialSharpes.length === 0 || numTrials < 2) return 0;
 
   const { mean, stdDev, skew, kurtosis } = moments(periodReturns);
   if (stdDev === 0) return 0;
   const observedSharpe = mean / stdDev; // per-period, not annualized — matches trialSharpes' units
 
   const trialSigma = robustSigma(trialSharpes);
-  const benchmarkSharpe = expectedMaxSharpeUnderTrials(trialSigma, trialSharpes.length);
+  const benchmarkSharpe = expectedMaxSharpeUnderTrials(trialSigma, numTrials);
 
   return probabilisticSharpeRatio(observedSharpe, benchmarkSharpe, periodReturns.length, skew, kurtosis);
 }
