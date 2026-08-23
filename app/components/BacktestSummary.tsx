@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Loader2 } from "lucide-react";
 import { Candle, Trade, Transaction } from "@/lib/types";
 import { formatPrice, formatHoldDuration } from "@/lib/format";
 
@@ -24,6 +25,10 @@ interface BacktestSummaryProps {
   transactions: Transaction[];
   trades: Trade[];
   candles: Candle[];
+  // While a new period/run is loading, the rest of this summary (stats, trade log) keeps
+  // showing the previous result instead of unmounting — only the chart gets a loading
+  // overlay, so a period change doesn't flash the whole page to a blank spinner and back.
+  loading?: boolean;
 }
 
 export default function BacktestSummary({
@@ -36,6 +41,7 @@ export default function BacktestSummary({
   transactions,
   trades,
   candles,
+  loading = false,
 }: BacktestSummaryProps) {
   return (
     <div className="space-y-6">
@@ -60,8 +66,14 @@ export default function BacktestSummary({
             πώληση. Πέρασε το ποντίκι πάνω από μια κουκκίδα για την ακριβή ημερομηνία.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="relative">
           <EquityChart candles={candles} transactions={transactions} />
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/60 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Ενημέρωση γραφήματος…
+            </div>
+          )}
         </CardContent>
       </Card>
 

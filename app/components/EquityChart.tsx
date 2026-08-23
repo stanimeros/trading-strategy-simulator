@@ -13,6 +13,8 @@ export default function EquityChart({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  // Which marker's tooltip is showing — index into `markers` below, not `candles`.
+  const [activeMarker, setActiveMarker] = useState<number | null>(null);
 
   // Measures the actual rendered width so the viewBox can match it exactly — a fixed
   // viewBox width scaled via preserveAspectRatio would letterbox (or distort text) on
@@ -72,8 +74,14 @@ export default function EquityChart({
     return tooCloseToPrev || tooCloseToNext;
   });
 
+  const active = activeMarker !== null ? markers[activeMarker] : null;
+  // Clamp the tooltip's horizontal position so it doesn't spill past the chart edges for
+  // markers near the start/end — the tooltip itself is ~140px wide, half that on each side.
+  const tooltipHalfWidth = 70;
+  const tooltipLeft = active ? Math.min(Math.max(active.x, tooltipHalfWidth), width - tooltipHalfWidth) : 0;
+
   return (
-    <div ref={containerRef} className="w-full">
+    <div ref={containerRef} className="w-full relative">
       {width > 0 && (
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
           <polyline
@@ -95,9 +103,6 @@ export default function EquityChart({
 
           {markers.map((m, i) => (
             <g key={i}>
-              <title>
-                {m.action === "buy" ? "Buy" : "Sell"} στις {m.date} — ${formatPrice(m.price)}
-              </title>
               <line
                 x1={m.x}
                 y1={topPadding}
@@ -115,6 +120,20 @@ export default function EquityChart({
                 fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
                 stroke="var(--color-background, #000)"
                 strokeWidth={1.5}
+                className="pointer-events-none"
+              />
+              {/* Larger invisible hit target — a 4px dot is too small to reliably hover
+                  or tap, so hovering/tapping anywhere within 10px of the dot's center
+                  opens the tooltip. onClick (not just hover) so it works on touch too. */}
+              <circle
+                cx={m.x}
+                cy={m.y}
+                r={10}
+                fill="transparent"
+                className="cursor-pointer"
+                onMouseEnter={() => setActiveMarker(i)}
+                onMouseLeave={() => setActiveMarker((cur) => (cur === i ? null : cur))}
+                onClick={() => setActiveMarker((cur) => (cur === i ? null : i))}
               />
               {showLabels && !crowded[i] && (
                 <>
@@ -125,6 +144,7 @@ export default function EquityChart({
                     fontSize={10}
                     fontWeight={600}
                     fill={m.action === "buy" ? "#16a34a" : "#dc2626"}
+                    className="pointer-events-none"
                   >
                     {m.action === "buy" ? "BUY" : "SELL"}
                   </text>
@@ -133,7 +153,7 @@ export default function EquityChart({
                     y={topPadding - 22}
                     textAnchor="middle"
                     fontSize={9}
-                    className="fill-muted-foreground"
+                    className="fill-muted-foreground pointer-events-none"
                   >
                     {m.date}
                   </text>
@@ -142,6 +162,17 @@ export default function EquityChart({
             </g>
           ))}
         </svg>
+      )}
+      {active && (
+        <div
+          className="absolute z-10 pointer-events-none rounded-md bg-foreground px-3 py-1.5 text-xs text-background whitespace-nowrap -translate-x-1/2"
+          style={{ left: tooltipLeft, top: Math.max(0, active.y - 36) }}
+        >
+          <span className={active.action === "buy" ? "text-green-400" : "text-red-400"}>
+            {active.action === "buy" ? "Buy" : "Sell"}
+          </span>{" "}
+          στις {active.date} — ${formatPrice(active.price)}
+        </div>
       )}
     </div>
   );

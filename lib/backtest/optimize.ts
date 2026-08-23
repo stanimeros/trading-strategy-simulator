@@ -6,7 +6,7 @@ import { CandleSplit, splitCandles } from "@/lib/backtest/split";
 import { buildParamGrid } from "@/lib/backtest/grid";
 import { variableNeighborhoodSearch } from "@/lib/backtest/vns";
 import { chunkCandlesByDuration } from "@/lib/backtest/chunk";
-import { computeStats, Stats } from "@/lib/backtest/stats";
+import { computeStats, ChunkResult, Stats } from "@/lib/backtest/stats";
 import { SLIPPAGE_BPS_BY_TIER } from "@/lib/backtest/slippageDefaults";
 import { DAY_MS } from "@/lib/time";
 
@@ -95,10 +95,13 @@ function chunkReturns(
   initialCapital: number,
   feePct: number,
   durationMs: number
-): number[] {
+): ChunkResult[] {
   return chunkCandlesByDuration(candles, durationMs)
     .filter((c) => c.length >= 5)
-    .map((c) => backtestOn(asset, strategy, c, params, initialCapital, feePct).totalReturnPct);
+    .map((c) => {
+      const result = backtestOn(asset, strategy, c, params, initialCapital, feePct);
+      return { totalReturnPct: result.totalReturnPct, numTrades: result.numTrades };
+    });
 }
 
 // Below this many trades a Sharpe ratio is measuring luck more than edge — a config with

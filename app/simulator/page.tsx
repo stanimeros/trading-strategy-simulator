@@ -249,7 +249,10 @@ function SimulatorInner() {
 
     setLoading(true);
     setError(null);
-    setResult(null);
+    // Deliberately NOT clearing `result` here — the old stats/trade-log/chart stay on
+    // screen while the new period loads (see the `loading` prop threaded into
+    // BacktestSummary below), instead of the whole summary flashing to a blank spinner
+    // card and back on every period change.
     try {
       const res = await fetch("/api/backtest", {
         method: "POST",
@@ -467,7 +470,11 @@ function SimulatorInner() {
           </CardContent>
         </Card>
 
-        {loading && (
+        {/* Only a blocking full-card spinner for the very first run — once a result
+            exists, a refresh (new period, randomize, etc.) keeps it on screen and shows
+            loading state inside BacktestSummary/the chart instead, so stats/trade log
+            don't flash away and back on every period change. */}
+        {loading && !result && (
           <Card>
             <CardContent className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -485,7 +492,7 @@ function SimulatorInner() {
           </Card>
         )}
 
-        {!loading && result && (
+        {result && (
           <BacktestSummary
             finalBalance={result.finalBalance}
             totalReturnPct={result.totalReturnPct}
@@ -496,6 +503,7 @@ function SimulatorInner() {
             transactions={result.transactions}
             trades={result.trades}
             candles={result.candles}
+            loading={loading}
           />
         )}
       </div>

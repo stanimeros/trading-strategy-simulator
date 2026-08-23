@@ -75,12 +75,22 @@ function formatRelativeTime(ms: number): string {
 // in the expanded detail, not crammed into every row.
 function CompactStat({ stats, digits = 1 }: { stats: Stats; digits?: number }) {
   if (stats.count === 0) return <span className="text-muted-foreground">—</span>;
+  // tradedPct === 0 means the strategy's own required lookback (e.g. weekly-momentum's
+  // formationHours) is longer than this chunk duration, so it NEVER got to trade in any
+  // window — a deterministic 0.00%/0% positive that would otherwise read as "reliably
+  // breaks even" rather than "couldn't run here at all."
+  if (stats.tradedPct === 0) {
+    return <span className="text-muted-foreground text-[11px]">δεν χωράει trade σε τόσο μικρό διάστημα</span>;
+  }
   return (
     <div className="whitespace-nowrap">
       <span className={stats.mean >= 0 ? "text-green-500" : "text-red-500"}>
         {stats.mean.toFixed(digits)}%
       </span>
       <span className="text-muted-foreground text-[11px]"> · {stats.positivePct.toFixed(0)}% positive</span>
+      {stats.tradedPct < 100 && (
+        <span className="text-muted-foreground text-[11px]"> ({stats.tradedPct.toFixed(0)}% traded)</span>
+      )}
     </div>
   );
 }
@@ -96,6 +106,20 @@ function StatsRow({ label, stats, digits = 1 }: { label: string; stats: Stats; d
         <TableCell className="text-xs font-medium">{label}</TableCell>
         <TableCell colSpan={6} className="text-xs text-muted-foreground">
           not enough data
+        </TableCell>
+      </TableRow>
+    );
+  }
+  // tradedPct === 0: this chunk duration is shorter than the strategy's own required
+  // lookback, so it never traded in any window at this granularity — the 0.00%/0%
+  // positive numbers are a structural artifact, not a real "always breaks even" result.
+  if (stats.tradedPct === 0) {
+    return (
+      <TableRow>
+        <TableCell className="text-xs font-medium">{label}</TableCell>
+        <TableCell colSpan={6} className="text-xs text-muted-foreground">
+          δεν χωράει ούτε ένα trade σε {stats.count} παράθυρα αυτού του μεγέθους — η στρατηγική
+          χρειάζεται μεγαλύτερο διάστημα από αυτό για να ενεργοποιηθεί
         </TableCell>
       </TableRow>
     );
@@ -118,7 +142,10 @@ function StatsRow({ label, stats, digits = 1 }: { label: string; stats: Stats; d
       <TableCell className={`text-xs ${stats.positivePct >= 50 ? "text-green-500" : "text-red-500"}`}>
         {stats.positivePct.toFixed(0)}%
       </TableCell>
-      <TableCell className="text-xs text-muted-foreground">{stats.count}</TableCell>
+      <TableCell className="text-xs text-muted-foreground">
+        {stats.count}
+        {stats.tradedPct < 100 && ` (${stats.tradedPct.toFixed(0)}% traded)`}
+      </TableCell>
     </TableRow>
   );
 }
@@ -511,8 +538,8 @@ export default function OptimizePage() {
                                   {r.deflatedSharpe.toFixed(2)}
                                 </TooltipTrigger>
                                 <TooltipContent>
-                                  Deflated Sharpe Ratio — accounts for how many configs were searched. &gt;= 0.95 =
-                                  distinguishable from noise.
+                                  Deflated Sharpe Ratio — λαμβάνει υπόψη πόσες ρυθμίσεις δοκιμάστηκαν. &gt;= 0.95
+                                  σημαίνει ότι ξεχωρίζει καθαρά από τον θόρυβο.
                                 </TooltipContent>
                               </Tooltip>
                             )}
@@ -526,8 +553,8 @@ export default function OptimizePage() {
                                   {r.test.sharpeRatio.toFixed(2)}
                                 </TooltipTrigger>
                                 <TooltipContent>
-                                  Return adjusted for how bumpy the ride was. Above 1 is good, above 2
-                                  is great, negative means it lost money once risk is accounted for.
+                                  Απόδοση προσαρμοσμένη στο πόσο ανώμαλη ήταν η πορεία. Πάνω από 1 είναι καλό,
+                                  πάνω από 2 είναι πολύ καλό, αρνητικό σημαίνει ζημιά όταν υπολογιστεί το ρίσκο.
                                 </TooltipContent>
                               </Tooltip>
                             )}
@@ -540,7 +567,7 @@ export default function OptimizePage() {
                                 <TooltipTrigger>
                                   <Signed value={r.test.totalReturnPct} />
                                 </TooltipTrigger>
-                                <TooltipContent>Total return over the full held-out test period.</TooltipContent>
+                                <TooltipContent>Συνολικό return σε όλη την περίοδο ελέγχου.</TooltipContent>
                               </Tooltip>
                             )}
                           </TableCell>
@@ -550,8 +577,8 @@ export default function OptimizePage() {
                                 <CompactStat stats={r.weeklyStats} digits={2} />
                               </TooltipTrigger>
                               <TooltipContent>
-                                Mean return across independent weekly slices of the test period, and
-                                how often it was positive.
+                                Μέσο return σε ανεξάρτητα εβδομαδιαία τμήματα της περιόδου ελέγχου, και πόσο
+                                συχνά ήταν θετικό.
                               </TooltipContent>
                             </Tooltip>
                           </TableCell>
@@ -561,8 +588,8 @@ export default function OptimizePage() {
                                 <CompactStat stats={r.monthlyStats} digits={2} />
                               </TooltipTrigger>
                               <TooltipContent>
-                                Mean return across independent monthly slices of the test period, and
-                                how often it was positive.
+                                Μέσο return σε ανεξάρτητα μηνιαία τμήματα της περιόδου ελέγχου, και πόσο συχνά
+                                ήταν θετικό.
                               </TooltipContent>
                             </Tooltip>
                           </TableCell>
