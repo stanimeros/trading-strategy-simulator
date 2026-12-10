@@ -1,7 +1,7 @@
 # Is DSR ≥ 0.95 AND PBO ≤ 0.5 (required jointly) too strict?
 
 With the strategy roster grown to 11 (20 assets × 11 strategies = 220 cells), exactly one cell
-clears `GOAL.md`'s "works" bar — DSR ≥ 0.95 AND PBO ≤ 0.5, both required — XAU / Weekly
+clears the README's "works" bar — DSR ≥ 0.95 AND PBO ≤ 0.5, both required — XAU / Weekly
 Time-Series Momentum. This file asks whether that scarcity reflects genuinely how hard
 profitable short-horizon crypto trading is (the honest, expected result), or whether the bar
 itself compounds two independently-conservative checks into something stricter than either
@@ -27,7 +27,7 @@ paper's own methodology.
 No source found treats DSR and PBO as a joint AND-gate. They're consistently described as two
 complementary, differently-constructed lenses (one distributional, one resampling-based) a
 researcher weighs together — not a conjunction where failing either voids the other's evidence.
-`GOAL.md`'s own framing already gets this half-right ("The two checks are differently
+the README's own framing already gets this half-right ("The two checks are differently
 constructed and can disagree... which is why PBO was added rather than treated as redundant")
 but then still gates on both passing, which is stricter than "disagree, so weigh both" implies.
 Stacking two independently-conservative bars multiplies the overall strictness beyond what

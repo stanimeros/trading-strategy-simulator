@@ -55,7 +55,7 @@ buy/sell-signal methods, config-driven ROI/stoploss) is structurally similar in 
 project's `StrategyDefinition.generateSignals(candles, params) => Signal[]` — no architectural
 upgrade suggested itself. The one thing worth actively avoiding: none of these frameworks
 appear to gate a strategy's "readiness" behind a significance test the way this project's
-`app/optimize/page.tsx` `best`-row logic and `GOAL.md`'s "works" definition do — a user can run
+`app/optimize/page.tsx` `best`-row logic and the README's "works" definition do — a user can run
 Hyperopt, get a good-looking Sharpe, and deploy live with no equivalent of this project's
 DSR≥0.80 (probable) / DSR≥0.95 (confirmed) gate. That gap in the popular tooling is exactly
 what produces the failure mode in point 4 below.

@@ -49,3 +49,9 @@ next-env.d.ts
 /.data/shards/
 /.data/logs/
 
+
+# local agent and working notes
+AGENTS.md
+CLAUDE.md
+GOAL.md
+UI.md

@@ -2,6 +2,24 @@
 
 A paper-trading sandbox for testing trading strategies against real hourly historical prices — no real money involved. Three steps: download each coin's history, optimize every strategy's parameters against it with a proper train/validation/test split, then apply the winning config in a simulator to inspect the actual equity curve and trade log on the held-out test period.
 
+## Goal and findings so far
+
+The aim is not one strategy that works everywhere, but specific (strategy, coin) pairs that hold up. A pair counts only
+if it passes two independent overfitting checks on the held-out test period:
+
+- **Deflated Sharpe Ratio** (`lib/backtest/deflatedSharpe.ts`): is the Sharpe better than the best of all the trials
+  the search itself ran?
+- **Probability of Backtest Overfitting** (`lib/backtest/pbo.ts`, combinatorially symmetric cross-validation): does the
+  winner still rank well on a different, equally valid slicing of the data?
+
+There are two tiers: **confirmed** (DSR ≥ 0.95 and PBO ≤ 0.5) and **probable** (DSR ≥ 0.80 and PBO ≤ 0.6). Most pairs are
+expected to fail.
+
+**Results across 205 valid cells (20 assets × 13 strategies): zero confirmed, one probable.** XAU (gold) with Ichimoku
+Cloud reaches Sharpe 1.49, DSR 0.86, PBO 0.36 over 38 test trades, with near-identical configs from 5 independently
+seeded searches. Earlier "wins" disappeared once the checks were tightened: a 30-trade minimum, the true search width
+in DSR, and seeded, reproducible search. The details and sources are in [`literature/`](literature/).
+
 ## Stack
 
 - Next.js (App Router, TypeScript) — single app for both API and UI
@@ -10,7 +28,7 @@ A paper-trading sandbox for testing trading strategies against real hourly histo
   - History is requested from 2016-01-01 (before Binance itself existed), so every pair just returns from its own actual first candle — legacy coins (BTC, ETH, LTC, XRP, ADA, DOGE) get their full history including the 2018 bear market, and newer listings (e.g. SHIB in 2021, PEPE in 2023) cost nothing extra.
   - 20 assets: BTC, ETH, SOL, XRP, ADA, LTC, DOGE, SHIB, PEPE, BNB, LINK, DOT, AVAX, UNI, SUI, AAVE, ARB, FET, SAND, and gold (PAXG).
 - Optional password gate: if `SITE_PASSWORD` is set, `proxy.ts` (Next.js 16's rename of `middleware.ts`) redirects unauthenticated requests to a shadcn-styled `/login` page; the app is open if unset.
-- UI copy is in Greek (simplified for non-expert users); trading/metric terminology (buy, sell, trades, Sharpe, PBO, DSR, P&L, etc.) is kept in English — see `UI.md`.
+- UI copy is in Greek (simplified for non-expert users); trading/metric terminology (buy, sell, trades, Sharpe, PBO, DSR, P&L, etc.) is kept in English.
 
 ## The three steps
 
@@ -33,7 +51,7 @@ For every coin × every strategy:
 
 Risk exits (max hold time, stop-loss, take-profit — some strategies use a trailing-stop variant, `applyTrailingRiskExits`) are a fixed policy applied on top of every strategy's own signals, not a searched parameter — letting the optimizer tune them blew up the grid's dimensionality and let the search pick fragile, curve-fit values instead of covering the signal params that actually matter. Fills also apply asset-tier slippage (`lib/backtest/slippageDefaults.ts`: 5bps major / 20bps mid / 75bps thin) on top of the trading fee, so thinner assets aren't scored as if they fill as cleanly as Bitcoin.
 
-The results table is sorted by a 0-100 "score" — trades/DSR/PBO gate the score, then Sharpe/return scale what's left (see the Score column's tooltip in `/optimize`) — with rows that had zero test trades pushed to the bottom. GOAL.md's actual definition of "works" is DSR >= 0.95 AND PBO <= 0.5, checked exactly to pick the highlighted "best fit" row; the 0-100 score is just for scanning the table at a glance. Expect most naive strategies to fail this — that's the point of the exercise.
+The results table is sorted by a 0-100 "score" — trades/DSR/PBO gate the score, then Sharpe/return scale what's left (see the Score column's tooltip in `/optimize`) — with rows that had zero test trades pushed to the bottom. The actual definition of "works" is DSR >= 0.95 AND PBO <= 0.5, checked exactly to pick the highlighted "best fit" row; the 0-100 score is just for scanning the table at a glance. Expect most naive strategies to fail this — that's the point of the exercise.
 
 ## Structure
 
