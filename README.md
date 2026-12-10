@@ -122,3 +122,7 @@ Set `SITE_PASSWORD` in the environment to gate the whole app behind a login page
 - Every built-in strategy enforces a max hold time (a few hours up to 48h for most; `momentum-breakout` has been widened to 1200h based on backtest evidence — see the comment in `lib/strategies/momentumBreakout.ts`), plus a shared stop-loss/take-profit (some strategies use a trailing-stop variant), so trades reflect a bounded risk policy rather than an unbounded drawdown.
 - Backtests fill at the candle close price, adjusted for a trading fee (Binance/KuCoin's standard 0.1% taker fee) and asset-tier slippage (5/20/75bps for major/mid/thin liquidity — see `lib/backtest/slippageDefaults.ts`). Real order-book depth/liquidity isn't modeled beyond that flat per-tier estimate.
 - `.data/candles/*.json` and `.data/optimize-result.json` (gitignored) hold each coin's cached history and the optimizer's cached results; delete a file to force a re-fetch/re-run.
+
+## License
+
+MIT. Paper trading only: this is a research tool, not financial advice.
